@@ -13,7 +13,12 @@ export function scoreTeams(teams, regulation, finishes = null) {
   });
   const results = teams.map(team => {
     if (!team.roster.includes(team.captain)) throw new Error('Captain required');
-    const multiplier = id => id === team.captain ? 5 : 4;
+    let captainQuarters = 0;
+    function award(id, points) {
+      if (id !== team.captain) return points * 4;
+      captainQuarters += points * 5;
+      return points * 5;
+    }
     const started = new Set();
     let lineup;
     const daily = rounds.map(({ scores, low }, index) => {
@@ -23,7 +28,7 @@ export function scoreTeams(teams, regulation, finishes = null) {
       let quarters = 0;
       for (const id of lineup) {
         started.add(id);
-        if (Object.hasOwn(scores, id)) quarters += multiplier(id) * roundPoints(scores[id], low);
+        if (Object.hasOwn(scores, id)) quarters += award(id, roundPoints(scores[id], low));
       }
       return quarters / 4;
     });
@@ -31,15 +36,16 @@ export function scoreTeams(teams, regulation, finishes = null) {
     for (const id of started) {
       const place = finishes?.[id];
       const points = place === 1 ? 20 : place === 2 ? 10 : place === 3 ? 5 : 0;
-      bonus += multiplier(id) * points / 4;
+      bonus += award(id, points) / 4;
     }
     return { entry_id: team.id, user: { name: 'Team ' + team.id }, daily, bonus,
+      captain_points: captainQuarters / 4,
       total: daily.reduce((sum, value) => sum + value, bonus) };
   });
-  results.sort((a,b) => b.total - a.total);
-  // Display equal totals together without deciding a fantasy tiebreak.
+  const compare = (a,b) => b.total - a.total || b.captain_points - a.captain_points;
+  results.sort(compare);
   for (const [i, row] of results.entries()) {
-    row.rank = results[i-1]?.total === row.total ? results[i-1].rank : i + 1;
+    row.rank = i > 0 && compare(results[i-1], row) === 0 ? results[i-1].rank : i + 1;
   }
   return results;
 }

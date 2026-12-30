@@ -39,7 +39,7 @@ The eight golfers lock at tournament start. Carry starters forward from the last
 
 Round N/4 to nearest integer (half up) for each outside tier and assign the remainder to B. Break equal decimal win odds by stable player ID, ascending lexical order. Require one complete market. Use earliest supplied first-round tee time for the tournament boundary and server clock for enforcement. Use explicit schedule updates for delays. Missing times after start lock conservatively.
 
-The development model uses one explicitly provisioned team per account and tournament. This is not an approved entry limit. GET /api/team/:id supplies roster, starters, round, version and revision. POST /api/lineup/submit accepts these with tournament_id. Reject stale edits. Never auto-enroll or publish odds from sample data. Scoring, tiebreaks, fees, eligibility and prizes remain open.
+The development model uses one explicitly provisioned team per account and tournament. This is not an approved entry limit. GET /api/team/:id supplies roster, starters, round, version and revision. POST /api/lineup/submit accepts these with tournament_id. Reject stale edits. Never auto-enroll or publish odds from sample data. See scoring below. Fees, eligibility and prizes remain open.
 
 ## Owner-confirmed scoring · supersedes the placeholder totals
 
@@ -59,8 +59,11 @@ status does not disqualify a prior starter. Use official finishing places.
 Three golfers tied second receive 10 each and the next place is fifth.
 Exclude playoff strokes. Use the post-playoff result to decide the winner.
 
-Fantasy team tie resolution is open. Display shared ranks provisionally
-and do not allocate prizes or declare a sole winner from a tie.
+Owner-confirmed tournament tiebreaker: higher captain points win when team
+totals match. Compare the captain’s full weighted contribution, including
+eligible finish bonuses. Never add it to the total twice. Keep a shared rank
+if both values match pending further instructions. Segment and overall
+tiebreaker scope remains unconfirmed.
 
 ## Owner-confirmed season and availability · 2026-12-30
 

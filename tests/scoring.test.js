@@ -34,3 +34,19 @@ test('reject tied winners, impossible third place and invalid round scores', asy
   await assert.rejects(publishResults(null,1,[{a:70}],{a:1,b:2,c:2,d:3}), /official/);
   assert.throws(() => scoreTeams([team],[{a:0}]));
 });
+
+test('captain breaks equal totals only, identical captain points share rank', () => {
+  const other = {...team, id:2, captain:'e', starters:{1:[...'efgh']}};
+  const leader = {...team, id:3, captain:'b'};
+  const rows = scoreTeams([other, team, {...team,id:4}, leader],
+    [{outside:60, a:66, b:60, e:70, f:60, g:65}]);
+  assert.deepEqual(rows.map(r => [r.total,r.captain_points,r.rank]), [
+    [33,25,1], [30,10,2], [30,10,2], [30,0,4]
+  ]);
+});
+
+test('a benched Sunday captain keeps weighted finish points without double counting', () => {
+  const [row] = scoreTeams([team],[{a:63,x:60},{a:60,e:70}],{x:1,y:2,a:3});
+  assert.equal(row.captain_points,23.75);
+  assert.equal(row.total,23.75);
+});
