@@ -148,3 +148,13 @@ Run npm test with TEST_DATABASE_URL pointing to a disposable migrated DB.
 Tests use synthetic schedule rows inside rolled-back transactions. Rollback
 by restoring the prior app pair, leaving additive tables intact. The cap
 trigger remains active for scheduled events. No production changes.
+
+### Local mobile tournament regression
+
+The frontend's tests/mobile_tournament.py starts tests/mobile-fixture.mjs as a subprocess.
+Use only a migrated disposable ltg_handoff database on a private Unix socket under /tmp.
+The fixture runs the access, tournament and leaderboard routes on loopback with fake
+mail and synthetic events in a rolled-back transaction. PostgreSQL sequences can still
+advance. Never register the fixture redirect in the application. See frontend RECOVERY.md
+for the paired run. This checks the application logic without testing live feeds,
+real email delivery or deployment configuration.
