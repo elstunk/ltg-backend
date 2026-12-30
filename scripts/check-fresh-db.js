@@ -25,6 +25,11 @@ try {
   assert.deepEqual(await get("players"), []);
   await client.query("INSERT INTO tournaments (id, name) VALUES (1, 'Test')");
   await client.query("INSERT INTO players (player_id, name) VALUES ('p1', 'Test')");
+  assert.deepEqual((await get("tournament/1/research")).player_form, []);
+  await client.query("INSERT INTO tournament_players VALUES (1, 'p1', 'https://example.com')");
+  const field = await get("tournament/1/research");
+  assert.equal(field.field_only, true);
+  assert.deepEqual(field.player_form, [{ player_id: "p1", name: "Test", country: null }]);
   assert.equal((await get("tournaments"))[0].id, 1);
   assert.equal((await get("tournaments/1")).name, "Test");
   assert.equal((await get("players/p1")).player_id, "p1");
