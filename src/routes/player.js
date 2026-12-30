@@ -18,7 +18,7 @@ export async function buildPlayerRoutes(app) {
   app.get('/players/:id', async (req, reply) => {
     const { id } = req.params;
     try {
-      const { rows } = await pool.query('select * from players where id = $1', [id]);
+      const { rows } = await pool.query('select * from players where player_id = $1', [id]);
       if (rows.length === 0) {
         reply.code(404);
         return { error: 'player not found' };

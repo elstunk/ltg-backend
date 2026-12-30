@@ -8,11 +8,12 @@ export async function buildTournamentRoutes(app) {
   // List tournaments
   app.get('/tournaments', async (req, reply) => {
     try {
-      // Order by start_date if present; if not, the ORDER BY is ignored by Postgres
       const { rows } = await pool.query(`
         select *
         from tournaments
-        order by start_date desc nulls last
+        order by case when status='live' then 0 when status='upcoming' then 1 else 2 end,
+          case when status='upcoming' then start_date end asc,
+          start_date desc nulls last, id
         limit 500
       `);
       return rows;
@@ -21,6 +22,30 @@ export async function buildTournamentRoutes(app) {
       reply.code(500);
       return { error: 'tournaments query failed' };
     }
+  });
+
+  // Historical fields have no fantasy tiers or player-form statistics.
+  app.get('/tournament/:id/research', async (req, reply) => {
+    const { id } = req.params;
+    if (!/^[1-9]\d{0,9}$/.test(id) || Number(id) > 2147483647) {
+      return reply.code(404).send({ error: 'tournament not found' });
+    }
+    const { rows } = await pool.query(
+      `SELECT t.id, t.name, t.tour, t.start_date, t.end_date, t.status,
+              f.source_url, f.rounds, p.player_id, p.name AS player_name, p.country
+         FROM tournaments t
+         LEFT JOIN tournament_players f ON f.tournament_id = t.id AND f.listed
+         LEFT JOIN players p ON p.player_id = f.player_id
+        WHERE t.id = $1 ORDER BY p.name, p.player_id`, [id]);
+    if (!rows.length) return reply.code(404).send({ error: 'tournament not found' });
+    const { name, tour, start_date, end_date, status, source_url } = rows[0];
+    return {
+      meta: { id: rows[0].id, name, tour, start_date, end_date, status, source_url },
+      field_only: true,
+      player_form: rows.filter(row => row.player_id).map(row => ({
+        player_id: row.player_id, name: row.player_name, country: row.country, rounds: row.rounds
+      }))
+    };
   });
 
   // One tournament by id

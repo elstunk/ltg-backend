@@ -11,3 +11,66 @@
 
 ## Deploy
 Push to `main` — Render auto-deploys.
+## Fresh PostgreSQL setup without sample data
+
+Use a new empty database. For Neon, use the direct connection URL with TLS enabled
+in a private DATABASE_URL environment variable. Run npm run migrate from the
+backend root. The migration runner records applied files in schema_migrations.
+Skip db:setup and seed because they load demo data. Do not combine the legacy
+sql or db schema files with the migrations.
+
+For a disposable test database only, set TEST_DATABASE_URL to its migrated URL
+and run node scripts/check-fresh-db.js. The check expects empty tables, uses
+Fastify injection and rolls back its fixtures. A new database has no real
+tournaments or player research. Keep the production binding unchanged until
+the data import and cutover have been approved.
+
+## 2026 major championship fields
+
+Development only. Apply migrations first. To reproduce the import, save the public
+ESPN PGA scoreboard responses in a private temporary directory with these names.
+
+```sh
+directory=$(mktemp -d)
+for date in 20260412 20260517 20260621 20260719; do
+  curl -fsS "https://site.api.espn.com/apis/site/v2/sports/golf/pga/scoreboard?dates=$date" -o "$directory/g$date.json"
+done
+node scripts/major-fields.mjs "$directory" > "$directory/fields.sql"
+```
+
+Review the SQL and run it in a single transaction in the intended development
+database with standard_conforming_strings enabled. Only use trusted ESPN responses.
+The importer checks event IDs, completion, dates and field sizes. Existing events
+are skipped. This is a one-time snapshot, not a sync or an update of existing fields.
+The migration adds no data by itself. Player IDs use the espn: prefix. Country is
+the ESPN flag label. The four events have 559 entries and 283 distinct players.
+
+GET /api/tournament/:id/research returns meta, field_only=true and player_form
+with names, IDs and countries. No tiers, rankings, fantasy scores or inferred form
+are supplied. Empty fields return an empty array. Missing events return 404.
+
+## Development schedule and research
+
+Install the locked dependencies with npm ci. Use a private DATABASE_URL for the
+intended development database and apply npm run migrate using direct Postgres.
+The server and npm run sync additionally support NEON_HTTP=1 for Neon HTTPS
+access where port 5432 is blocked. The migration runner still uses pg.
+
+Run npm run sync once, or set PGA_DAILY_SYNC=1 on a single backend instance
+to refresh on startup and every 24 hours while running. Off by default.
+Sleeping hosts cannot guarantee daily refreshes. Never put the database URL
+in Vite or commit it. No public write endpoint is required.
+
+The import checks ESPN PGA season scoreboards for events ending in the last
+seven days through starts in the next 90 days. It requests date-specific fields
+within 14 days of the start. Each event commits separately. Retry a failed run
+after checking upstream availability. Missing schedules are not deleted.
+Empty or smaller rosters do not unlist absent golfers, so withdrawals can lag.
+Team competitions and malformed players require review. ESPN availability and
+permitted production use need checking before release.
+
+The research response includes rounds only when 18 positive hole scores sum
+to the reported stroke total. A missing round conveys no cut or withdrawal
+status. No points, rankings or tiers are derived. Run node --test tests/schedule.test.js
+with TEST_DATABASE_URL pointing to a disposable migrated database for the
+rollback-based integration check.
