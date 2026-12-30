@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import pg from 'pg';
-import { standings, schedule, availability } from '../src/lib/season.js';
+import { standings, schedule, availability, validateEvents } from '../src/lib/season.js';
 
 test('one tied minimum per segment, all weeks overall, no manufactured late scores', () => {
   const team = {id:1,manager:4,roster:[...'abcdefgh'],captain:'a',starters:{1:[...'abcd']}};
@@ -58,4 +58,13 @@ test('equal segment and overall totals stay tied despite different captain point
   const [overall, segment] = standings([event, event]);
   assert.deepEqual(overall.map(r => [r.total,r.rank]), [[60,1],[60,1]]);
   assert.deepEqual(segment.map(r => [r.total,r.rank]), [[30,1],[30,1]]);
+});
+
+test('2027 requires the playoffs and excludes team events', () => {
+  const playoffs = ['401916404','401916405','401916406'].map(espn_id => ({espn_id}));
+  assert.doesNotThrow(() => validateEvents(2027, playoffs));
+  for (const event of playoffs)
+    assert.throws(() => validateEvents(2027, playoffs.filter(e => e !== event)), /playoff/);
+  for (const name of ['Zurich Classic of New Orleans','Ryder Cup'])
+    assert.throws(() => validateEvents(2027, [...playoffs,{name}]), /excluded/);
 });

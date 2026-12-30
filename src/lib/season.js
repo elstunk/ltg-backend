@@ -1,5 +1,14 @@
 import { scoreTeams } from './scoring.js';
 
+export function validateEvents(season, events) {
+  if (events.some(e => /\b(zurich classic|ryder cup)\b/i.test(e.name) ||
+    ['401916385','401921676'].includes(e.espn_id)))
+    throw new Error('Zurich Classic and Ryder Cup are excluded from LTG');
+  if (season === 2027 && !['401916404','401916405','401916406'].every(id =>
+    events.some(e => e.espn_id === id)))
+    throw new Error('Include all three 2027 FedExCup playoff events');
+}
+
 // Private, one-time publication. Never derive assignments from tour dates.
 export async function schedule(db, season, segments) {
   if (!Number.isInteger(season) || !Array.isArray(segments) || segments.length !== 3 ||
@@ -7,6 +16,9 @@ export async function schedule(db, season, segments) {
       segments.flat().some(id => !Number.isSafeInteger(id) || id < 1) ||
       new Set(segments.flat()).size !== segments.flat().length)
     throw new Error('Expected three segments of 7–10 distinct tournaments');
+  const { rows } = await db.query(
+    'SELECT name,espn_id FROM tournaments WHERE id=ANY($1::int[])', [segments.flat()]);
+  validateEvents(season, rows);
   const slots = segments.flatMap((events,i) => events.map((id,j) =>
     ({ id, segment:i+1, slot:j+1 })));
   return db.query(`INSERT INTO ltg_schedule(season,segment,slot,tournament_id)
