@@ -1,6 +1,6 @@
 // Read-only check. Accept a saved ESPN scoreboard response for offline review.
 import { readFile } from 'node:fs/promises';
-import { validateEvents } from '../src/lib/season.js';
+import { segmentSlotLimit, validateEvents } from '../src/lib/season.js';
 import assert from 'node:assert/strict';
 
 const draft = await readFile(new URL('../SCHEDULE-2027.md', import.meta.url), 'utf8');
@@ -11,7 +11,7 @@ const rows = segments.flatMap((section, index) => {
     const [, date, name, espn_id] = line.split('|').map(value => value.trim());
     return { date, name, espn_id };
   });
-  const maximum = index === 2 ? 11 : 10; // The owner kept the August 5 event in the 2027 draft.
+  const maximum = segmentSlotLimit(2027, index + 1);
   assert(events.length >= 7 && events.length <= maximum, 'Check segment ' + (index+1));
   console.log('Segment', index+1, events.length, 'events');
   return events;

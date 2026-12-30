@@ -125,10 +125,11 @@ pair together and retain the additive migration.
 
 ## Season setup
 
-Apply migrations 20270105 and 20270106 in order. Both are on development
-Neon with no season selected. Publish once before enrollment using schedule
-from src/lib/season.js with a four-digit year and three arrays of distinct
-tournament IDs, each containing 7–10 IDs. The helper does not select events.
+Apply migrations 20270105 through 20270107 in order. Publish once before
+enrollment using schedule from src/lib/season.js with a four-digit year and
+three arrays of distinct tournament IDs. Each segment accepts 7–10 IDs, with
+an eleventh slot available in 2027 Segment 3. To roll back the app before
+publication, retain the schema migration.
 Use only an owner-confirmed schedule. Existing PGA dates are research data.
 
 GET /api/seasons and /api/seasons/:year return published years, schedule

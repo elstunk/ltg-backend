@@ -89,6 +89,7 @@ used to decide a tournament winner.
 ### 2027 proposal only
 
 See [the 31-event draft](SCHEDULE-2027.md). KY confirmed keeping GO by Raymond
-James and allowing uneven segments in this proposal. The alternate-field
-selections and segment boundaries still await approval.
+James, omitting the four opposite-field events listed in the draft, and allowing
+11 events in Segment 3 for 2027. The 10-event maximum still applies to the other
+segments. The schedule remains unpublished.
 Research calendar inclusion does not enroll an event in LTG.

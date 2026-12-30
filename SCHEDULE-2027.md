@@ -5,9 +5,9 @@ Recheck names, dates and IDs before publication. Dates are tournament start date
 
 The draft includes all four majors and all three FedExCup events. It omits
 Zurich and the Ryder Cup per the owner. It proposes ending at the TOUR Championship,
-skipping four opposite-field events listed below. Per KY, keep GO by Raymond
+omitting the four opposite-field events confirmed by KY and listed below. Keep GO by Raymond
 James on August 5 and allow uneven segments. The proposal has 31 events in
-segments of 10, 10 and 11. The event list and segment boundaries await final review.
+segments of 10, 10 and 11. The schedule remains in draft pending approval to publish.
 
 ## Segment 1
 
@@ -66,9 +66,8 @@ segments of 10, 10 and 11. The event list and segment boundaries await final rev
 
 ## Recheck before publication
 
-The application and database still cap published segments at ten events.
-The approved draft exception is reviewable here. Publishing an eleven-event
-segment will require a matching application change and database migration.
+The application and migration 20270107 support an eleventh slot in 2027
+Segment 3. Apply the migration in the target environment before publication.
 
 
 Run `node scripts/check-calendar.js` from the backend root to compare this draft

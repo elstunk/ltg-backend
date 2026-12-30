@@ -1,5 +1,11 @@
 import { scoreTeams } from './scoring.js';
 
+const omitted2027 = new Set(['401916376', '401916389', '401916398', '401916400']);
+
+export function segmentSlotLimit(season, segment) {
+  return season === 2027 && segment === 3 ? 11 : 10;
+}
+
 export function validateEvents(season, events) {
   if (events.some(e => /\b(zurich classic|ryder cup)\b/i.test(e.name) ||
     ['401916385','401921676'].includes(e.espn_id)))
@@ -7,15 +13,19 @@ export function validateEvents(season, events) {
   if (season === 2027 && !['401916404','401916405','401916406'].every(id =>
     events.some(e => e.espn_id === id)))
     throw new Error('Include all three 2027 FedExCup playoff events');
+  if (season === 2027 && events.some(e => omitted2027.has(e.espn_id) ||
+    /\b(puerto rico open|myrtle beach classic|isco championship|corales puntacana championship)\b/i.test(e.name)))
+    throw new Error('Four opposite-field events are excluded from the 2027 LTG season');
 }
 
 // Private, one-time publication. Never derive assignments from tour dates.
 export async function schedule(db, season, segments) {
   if (!Number.isInteger(season) || !Array.isArray(segments) || segments.length !== 3 ||
-      segments.some(events => !Array.isArray(events) || events.length < 7 || events.length > 10) ||
+      segments.some((events, index) => !Array.isArray(events) || events.length < 7 ||
+        events.length > segmentSlotLimit(season, index + 1)) ||
       segments.flat().some(id => !Number.isSafeInteger(id) || id < 1) ||
       new Set(segments.flat()).size !== segments.flat().length)
-    throw new Error('Expected three segments of 7–10 distinct tournaments');
+    throw new Error('Expected three segments of distinct tournaments within the season’s slot limits (minimum seven each)');
   const { rows } = await db.query(
     'SELECT name,espn_id FROM tournaments WHERE id=ANY($1::int[])', [segments.flat()]);
   validateEvents(season, rows);
