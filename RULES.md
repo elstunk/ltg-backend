@@ -22,3 +22,21 @@ The owner requires preservation of existing mechanics and prohibits speculative 
 ## Open owner decisions
 
 Recover the latest rules chat or obtain an approved example tournament with player tiers, picks, raw results, expected totals and ranks. Include tie, cut, WD and DQ cases. Confirm tier construction and picks, eligibility, entry count, lock and edit times, payout rules if applicable, and visibility of picks before publication. Confirm permitted data use. Record the approving source and add fixtures before enabling writes or score calculation.
+
+## Owner-confirmed roster rules · 2026-12-30 · supersedes earlier roster assumptions
+
+**Tiers are locked once released.** Rank by weekly tournament win odds. The shortest-odds 25% are A, middle 50% B and longest-odds 25% C. Odds changes and withdrawals never move another golfer between tiers.
+
+| Tier | Roster | Starters each round | Bench |
+| --- | ---: | ---: | ---: |
+| A | 2 | 1 | 1 |
+| B | 4 | 2 | 2 |
+| C | 2 | 1 | 1 |
+
+The eight golfers lock at tournament start. Carry starters forward from the last saved round. A golfer locks as starter or bench at their own tee time each round. Check both sides of any swap. Notify affected managers immediately by email for confirmed pre-start withdrawals. Managers can replace that golfer in the same tier before the tournament begins. No roster replacement after tournament start. This establishes no scoring penalties.
+
+### Delegated choices and operational limits
+
+Round N/4 to nearest integer (half up) for each outside tier and assign the remainder to B. Break equal decimal win odds by stable player ID, ascending lexical order. Require one complete market. Use earliest supplied first-round tee time for the tournament boundary and server clock for enforcement. Use explicit schedule updates for delays. Missing times after start lock conservatively.
+
+The development model uses one explicitly provisioned team per account and tournament. This is not an approved entry limit. GET /api/team/:id supplies roster, starters, round, version and revision. POST /api/lineup/submit accepts these with tournament_id. Reject stale edits. Never auto-enroll or publish odds from sample data. Scoring, tiebreaks, fees, eligibility and prizes remain open.

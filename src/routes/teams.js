@@ -1,0 +1,51 @@
+import { current, validate } from '../lib/rosters.js';
+
+export function registerTeams(app, account) {
+  const db = app.pg.pool;
+  async function find(req, reply) {
+    const user = await account(req);
+    if (!user) {
+      reply.code(401).send({ error: 'Sign in required' });
+      return null;
+    }
+    const id = req.params.id || req.body?.tournament_id;
+    if (!/^[1-9]\d{0,9}$/.test(String(id)) || Number(id) > 2147483647) {
+      reply.code(400).send({ error: 'Invalid tournament ID' });
+      return null;
+    }
+    const { rows } = await db.query(`SELECT m.*, f.*, t.status, clock_timestamp() AS checked_at
+      FROM ltg_teams m JOIN ltg_fields f USING(tournament_id)
+      JOIN tournaments t ON t.id=m.tournament_id
+      WHERE m.tournament_id=$1 AND m.user_id=$2`, [id,user.id]);
+    if (!rows.length) reply.code(409).send({ error: 'No active team. Draft retained.' });
+    return rows[0];
+  }
+  app.get('/team/:id', async (req,reply) => {
+    const team = await find(req,reply);
+    if (!team) return reply;
+    return current(team, Date.parse(team.checked_at));
+  });
+  app.post('/lineup/submit', async (req,reply) => {
+    const team = await find(req,reply);
+    if (!team) return reply;
+    const change = req.body;
+    const reason = validate(team, change, Date.parse(team.checked_at));
+    if (reason) return reply.code(409).send({ error: reason });
+    const old = current(team, Date.parse(team.checked_at));
+    const changed = [...new Set([...old.starters, ...change.starters])]
+      .filter(id => old.starters.includes(id) !== change.starters.includes(id));
+    // Recheck both sides of swaps and the tournament boundary at write time.
+    const { rows } = await db.query(`UPDATE ltg_teams m SET roster=$1,
+      starters=m.starters || jsonb_build_object(f.round_no::text,$2::jsonb),version=m.version+1
+      FROM ltg_fields f JOIN tournaments t ON t.id=f.tournament_id
+      WHERE m.id=$3 AND m.version=$4 AND f.tournament_id=m.tournament_id AND f.revision=$5
+        AND f.round_no=$6 AND t.status IS NOT DISTINCT FROM $7
+        AND (clock_timestamp()<f.starts_at OR (m.roster @> $1 AND m.roster <@ $1))
+        AND NOT EXISTS (SELECT FROM unnest($8::text[]) AS p(id)
+          WHERE coalesce((f.tee_times->>p.id)::timestamptz,f.starts_at)<=clock_timestamp())
+      RETURNING m.id AS entry_id,m.version`, [change.roster, JSON.stringify(change.starters),
+      team.id, team.version, team.revision, team.round_no, team.status, changed]);
+    if (!rows.length) return reply.code(409).send({ error: 'Team or tee time changed. Reload.' });
+    return { ok: true, ...rows[0] };
+  });
+}

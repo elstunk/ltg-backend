@@ -1,3 +1,4 @@
+import { publish, withdrawal, nextRound } from '../src/lib/field.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import Fastify from 'fastify';
@@ -50,7 +51,7 @@ test('sign in, prevent replay, protect drafts and revoke access', {
     const draft = { tournament_id: '99999', picks: { A: 'test1' } };
     assert.equal((await post('lineup/submit', draft)).statusCode, 401);
     assert.equal((await post('lineup/submit', draft, headers)).statusCode, 409);
-    draft.picks.A = 'wrong';
+    draft.tournament_id = 'invalid';
     assert.equal((await post('lineup/submit', draft, headers)).statusCode, 400);
     assert.equal((await pool.query('SELECT id FROM lineups WHERE tournament_id=99999')).rowCount, 0);
     assert.deepEqual((await app.inject('/api/leaderboard/99999')).json().leaderboard, []);
@@ -60,6 +61,33 @@ test('sign in, prevent replay, protect drafts and revoke access', {
     const standings = await app.inject('/api/leaderboard/99999');
     assert.equal(standings.json().leaderboard[0].total, -2);
     assert.equal(standings.body.includes('@'), false);
+    await pool.query("UPDATE tournaments SET status='upcoming' WHERE id=99999");
+    const ids = Array.from({length: 10}, (_,i) => 'test'+(i+1));
+    for (const id of ids.slice(1)) {
+      await pool.query("INSERT INTO players(player_id,name) VALUES($1,$1)",[id]);
+      await pool.query("INSERT INTO tournament_players(tournament_id,player_id,source_url) VALUES(99999,$1,'test')",[id]);
+    }
+    await publish(pool,99999,ids.map((player_id,i)=>({player_id,decimal:i+2})),
+      Object.fromEntries(ids.map(id=>[id,'2099-01-01T00:00:00Z'])));
+    await pool.query("INSERT INTO ltg_teams(tournament_id,user_id) SELECT 99999,id FROM users WHERE email=$1",[email]);
+    const state = (await app.inject({url:'/api/team/99999',headers})).json();
+    const payload = {...state,tournament_id:99999,roster:[0,1,3,4,5,6,7,8].map(i=>ids[i]),
+      starters:[0,3,4,7].map(i=>ids[i])};
+    assert.equal((await post('lineup/submit',payload,headers)).statusCode,200);
+    assert.equal((await post('lineup/submit',payload,headers)).statusCode,409);
+    const sent = [];
+    for (let i=0;i<2;i++) await withdrawal(pool,99999,ids[1],async m=>sent.push(m));
+    assert.equal(sent.length,1);
+    assert.equal(sent[0].to,email);
+    await assert.rejects(publish(pool,99999,ids.map((player_id,i)=>({player_id,decimal:20-i})),
+      Object.fromEntries(ids.map(id=>[id,'2099-01-01T00:00:00Z']))));
+    await pool.query("UPDATE ltg_fields SET starts_at=now()-interval '1 day' WHERE tournament_id=99999");
+    await nextRound(pool,99999,2,Object.fromEntries(ids.map(id=>[id,'2099-01-02T00:00:00Z'])));
+    await withdrawal(pool,99999,ids[0],async m=>sent.push(m));
+    assert.equal(sent.length,1);
+    const second = (await app.inject({url:'/api/team/99999',headers})).json();
+    assert.deepEqual(second.starters,payload.starters);
+    assert.equal(second.rosterLocked,true);
     await post('auth/logout', {}, headers);
     assert.equal((await me()).statusCode, 401);
     await post('auth/request-link', { email: 'expired@example.invalid' });

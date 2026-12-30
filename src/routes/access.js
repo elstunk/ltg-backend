@@ -1,3 +1,4 @@
+import { registerTeams } from './teams.js';
 import { createHash, randomBytes } from 'node:crypto';
 
 const token = () => randomBytes(32).toString('base64url');
@@ -77,17 +78,5 @@ export async function accessRoutes(app, { send = deliver, frontend = process.env
     return { ok: true };
   });
 
-  // Never persist picks until eligibility, lock and edit rules are established.
-  app.post('/lineup/submit', async (req, reply) => {
-    if (!await account(req)) return reply.code(401).send({ error: 'Sign in required' });
-    const { tournament_id: id, picks } = req.body || {};
-    if (!/^[1-9]\d{0,9}$/.test(String(id)) || Number(id) > 2147483647 ||
-        !picks || typeof picks !== 'object' || Array.isArray(picks) || !Object.keys(picks).length)
-      return reply.code(400).send({ error: 'Invalid lineup' });
-    const { rows } = await db.query('SELECT player_id, tier FROM tournament_players WHERE tournament_id=$1 AND listed', [id]);
-    if (Object.entries(picks).some(([tier, player]) => !rows.some(r =>
-      r.tier && r.tier.trim().toUpperCase() === tier && r.player_id === player)))
-      return reply.code(400).send({ error: 'Invalid player or tier' });
-    return reply.code(409).send({ error: 'Entries unavailable. Draft retained.' });
-  });
+  registerTeams(app, account);
 }

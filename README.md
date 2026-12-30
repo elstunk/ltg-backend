@@ -96,3 +96,16 @@ Rollback by reverting the application commits on a feature branch and restoring
 the prior frontend/API pair. Leave the additive migration and data in place.
 Disable mail configuration if needed. No reset, seed, destructive rollback
 or production environment change is part of this handoff.
+
+## Roster integration
+
+Migration 20270103_rosters adds private field snapshots, teams and withdrawal alerts.
+Applied to disposable PostgreSQL and development Neon only. No teams provisioned in Neon.
+src/lib/field.js exposes trusted ingestion functions publish, nextRound and withdrawal.
+Provide decimal outright win odds for every listed golfer and zoned tee times. Releasing
+a second field for the same tournament fails. Existing ESPN sync does not supply these
+inputs. Do not infer withdrawals from missing rows. Call withdrawal on confirmed news.
+It queues alerts and attempts delivery immediately. Retry dispatch for unsent rows.
+Live mail needs LTG_WITHDRAWAL_MAIL=1, sender settings and approval. No live feed or
+retry worker is connected. Only a fake sender was tested. To roll back restore the
+previous API and UI together, leave additive tables intact and disable mail.

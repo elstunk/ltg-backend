@@ -1,0 +1,45 @@
+export function rankField(odds) {
+  if (!Array.isArray(odds) || odds.length < 8 ||
+    odds.some(p => typeof p?.player_id !== 'string' || !p.player_id.trim() ||
+      !Number.isFinite(p.decimal) || p.decimal <= 1) ||
+    new Set(odds.map(p => p.player_id)).size !== odds.length)
+    throw new Error('A complete, unique decimal outright market is required');
+  const quarter = Math.round(odds.length / 4);
+  return Object.fromEntries([...odds].sort((a,b) => a.decimal - b.decimal ||
+    (a.player_id < b.player_id ? -1 : 1)).map(({ player_id }, i) =>
+    [player_id, i < quarter ? 'A' : i >= odds.length - quarter ? 'C' : 'B']));
+}
+
+export function current(team, now) {
+  const round = team.round_no;
+  const previous = Math.max(0, ...Object.keys(team.starters).map(Number).filter(n => n <= round));
+  const rosterLocked = now >= Date.parse(team.starts_at) || round > 1 || team.status === 'live';
+  const locked = Object.keys(team.tiers).filter(id => {
+    const time = Date.parse(team.tee_times[id]);
+    return (!Number.isFinite(time) && rosterLocked) || time <= now;
+  });
+  return { teamId: team.id, startsAt: team.starts_at, roster: team.roster, starters: team.starters[previous] || [], round,
+    rosterLocked, locked, withdrawn: team.withdrawn, version: team.version, revision: team.revision };
+}
+
+function valid(ids, tiers, counts) {
+  return Array.isArray(ids) && ids.length === counts[1] * 2 && new Set(ids).size === ids.length &&
+    ids.every(id => typeof id === 'string' && Object.hasOwn(tiers, id)) &&
+    ['A','B','C'].every((tier,i) => ids.filter(id => tiers[id] === tier).length === counts[i]);
+}
+
+export function validate(team, change, now) {
+  const old = current(team, now);
+  const { roster, starters } = change;
+  if (old.round !== change.round || old.version !== change.version || old.revision !== change.revision ||
+      team.status === 'completed') return 'Round or team changed. Reload.';
+  if (!valid(roster, team.tiers, [2,4,2]) || !valid(starters, team.tiers, [1,2,1]) ||
+      starters.some(id => !roster.includes(id))) return 'Check roster and starter counts.';
+  if (old.rosterLocked && (old.roster.length !== 8 || roster.some(id => !old.roster.includes(id))))
+    return 'Tournament roster locked.';
+  if (!old.rosterLocked && roster.some(id => old.withdrawn.includes(id)))
+    return 'Replace the withdrawn golfer before saving.';
+  if (old.locked.some(id => old.starters.includes(id) !== starters.includes(id)))
+    return 'A golfer has already locked or has no confirmed tee time.';
+  return null;
+}

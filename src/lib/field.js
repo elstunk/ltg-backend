@@ -1,0 +1,68 @@
+import { rankField } from './rosters.js';
+
+// Private ingestion helpers. Never infer withdrawals from a missing feed row.
+export async function publish(db, tournament, odds, teeTimes) {
+  const tiers = rankField(odds);
+  const times = Object.keys(tiers).map(id => teeTimes[id]);
+  if (times.some(t => typeof t !== 'string' || !/(Z|[+-]\d\d:\d\d)$/.test(t) || !Number.isFinite(Date.parse(t))))
+    throw new Error('Missing zoned first-round tee time');
+  const start = new Date(Math.min(...times.map(Date.parse))).toISOString();
+  const result = await db.query(`INSERT INTO ltg_fields(tournament_id,starts_at,tiers,tee_times)
+    SELECT $1,$2,$3,$4 WHERE $2::timestamptz>clock_timestamp()
+    AND (SELECT array_agg(player_id ORDER BY player_id) FROM tournament_players
+      WHERE tournament_id=$1 AND listed)=(SELECT array_agg(key ORDER BY key) FROM jsonb_object_keys($3::jsonb) AS key)
+    ON CONFLICT DO NOTHING RETURNING tournament_id`, [tournament,start,JSON.stringify(tiers),JSON.stringify(teeTimes)]);
+  if (!result.rows.length) throw new Error('Field already frozen, incomplete or started');
+}
+
+export async function withdrawal(db, tournament, player, send = sendAlert) {
+  await db.query(`WITH affected AS (
+    UPDATE ltg_fields f SET withdrawn=array_append(withdrawn,$2),revision=revision+1
+    FROM tournaments t WHERE f.tournament_id=$1 AND t.id=$1 AND f.tiers ? $2
+      AND NOT ($2=ANY(withdrawn)) AND f.round_no=1 AND f.starts_at>clock_timestamp()
+      AND t.status='upcoming' RETURNING f.tournament_id
+  ) INSERT INTO ltg_withdrawal_alerts(team_id,player_id)
+    SELECT m.id,$2 FROM ltg_teams m JOIN affected USING(tournament_id)
+    WHERE $2=ANY(m.roster) ON CONFLICT DO NOTHING`, [tournament,player]);
+  return dispatch(db, send);
+}
+
+export async function dispatch(db, send = sendAlert) {
+  const { rows } = await db.query(`SELECT a.team_id,a.player_id,u.email,p.name,t.name AS event
+    FROM ltg_withdrawal_alerts a JOIN ltg_teams m ON m.id=a.team_id
+    JOIN users u ON u.id=m.user_id JOIN players p ON p.player_id=a.player_id
+    JOIN ltg_fields f ON f.tournament_id=m.tournament_id JOIN tournaments t ON t.id=f.tournament_id
+    WHERE a.sent_at IS NULL AND f.starts_at>clock_timestamp() AND f.round_no=1
+      AND t.status='upcoming' AND a.player_id=ANY(m.roster)`);
+  for (const row of rows) {
+    const key = 'withdrawal-' + row.team_id + '-' + row.player_id;
+    await send({ to: row.email, subject: 'LumberTier Golf withdrawal alert',
+      text: row.name + ' withdrew from ' + row.event + '. Replace this golfer with another in the same tier before the tournament starts.' }, key);
+    await db.query('UPDATE ltg_withdrawal_alerts SET sent_at=now() WHERE team_id=$1 AND player_id=$2', [row.team_id,row.player_id]);
+  }
+}
+
+// Only advance from a trusted schedule. A missing tee time cannot unlock a golfer.
+export async function nextRound(db, tournament, round, times) {
+  if (!Number.isInteger(round) || round < 2 || !times || !Object.keys(times).length ||
+    Object.values(times).some(t => typeof t !== 'string' || !/(Z|[+-]\d\d:\d\d)$/.test(t) ||
+      !Number.isFinite(Date.parse(t)))) throw new Error('Invalid round schedule');
+  const result = await db.query(`UPDATE ltg_fields SET round_no=$2,tee_times=$3,revision=revision+1
+    WHERE tournament_id=$1 AND round_no=$2-1 AND starts_at<=clock_timestamp()
+    AND NOT EXISTS (SELECT FROM jsonb_object_keys($3::jsonb) AS key WHERE NOT tiers ? key)
+    RETURNING round_no`, [tournament,round,JSON.stringify(times)]);
+  if (!result.rows.length) throw new Error('Round advance rejected');
+}
+
+export async function sendAlert(message, key) {
+  const { LTG_WITHDRAWAL_MAIL, RESEND_API_KEY, RESEND_FROM } = process.env;
+  if (LTG_WITHDRAWAL_MAIL !== '1' || !RESEND_API_KEY || !RESEND_FROM)
+    throw new Error('Withdrawal delivery disabled');
+  const response = await fetch('https://api.resend.com/emails', {
+    method: 'POST', signal: AbortSignal.timeout(10000),
+    headers: { Authorization: 'Bearer ' + RESEND_API_KEY, 'Content-Type': 'application/json',
+      'Idempotency-Key': key },
+    body: JSON.stringify({ ...message, from: RESEND_FROM })
+  });
+  if (!response.ok) throw new Error('Withdrawal delivery failed');
+}
