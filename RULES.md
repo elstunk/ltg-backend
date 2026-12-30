@@ -61,9 +61,9 @@ Exclude playoff strokes. Use the post-playoff result to decide the winner.
 
 Owner-confirmed tournament tiebreaker: higher captain points win when team
 totals match. Compare the captain’s full weighted contribution, including
-eligible finish bonuses. Never add it to the total twice. Keep a shared rank
-if both values match pending further instructions. Segment and overall
-tiebreaker scope remains unconfirmed.
+eligible finish bonuses. Never add it to the total twice. For now, teams tied
+on both measures share the finish. Segment and overall standings retain
+shared ranks for equal totals without a cumulative captain tiebreaker.
 
 ## Owner-confirmed season and availability · 2026-12-30
 

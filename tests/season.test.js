@@ -49,3 +49,13 @@ test('three events per segment even across captain starts, repeated rounds and e
     await db.end();
   }
 });
+
+test('equal segment and overall totals stay tied despite different captain points', () => {
+  const team = { id:1, manager:1, captain:'a', roster:[...'abcdefgh'], starters:{1:[...'abcd']} };
+  const other = { ...team, id:2, manager:2, captain:'e', starters:{1:[...'efgh']} };
+  const event = { segment:1, teams:[team,other], finishes:{x:1},
+    regulation:[{x:60,a:66,b:60,e:70,f:60,g:65}] };
+  const [overall, segment] = standings([event, event]);
+  assert.deepEqual(overall.map(r => [r.total,r.rank]), [[60,1],[60,1]]);
+  assert.deepEqual(segment.map(r => [r.total,r.rank]), [[30,1],[30,1]]);
+});
