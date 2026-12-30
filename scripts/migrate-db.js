@@ -7,6 +7,8 @@ const { Pool } = pkg;
 
 const MIGRATIONS_DIR = path.join(process.cwd(), "migrations");
 
+if (!process.env.DATABASE_URL) throw new Error("Set DATABASE_URL before migrating");
+
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   ssl: /render\.com|amazonaws|azure|herokuapp/i.test(process.env.DATABASE_URL || "")
@@ -74,11 +76,10 @@ async function migrate() {
     console.log("🎉 Migrations complete.");
   } finally {
     client.release();
-    await pool.end();
   }
 }
 
-migrate().catch((err) => {
+migrate().finally(() => pool.end()).catch((err) => {
   console.error("❌ Migration run failed:", err);
   process.exit(1);
 });
