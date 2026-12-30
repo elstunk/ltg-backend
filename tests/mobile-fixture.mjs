@@ -7,7 +7,7 @@ import pg from 'pg';
 import { accessRoutes } from '../src/routes/access.js';
 import tournament from '../src/routes/tournament.js';
 import leaderboard from '../src/routes/leaderboard.js';
-import { publish, nextRound, withdrawal } from '../src/lib/field.js';
+import { publish, nextRound, withdrawal, confirmCut } from '../src/lib/field.js';
 import { publishResults } from '../src/lib/scoring.js';
 
 const host = process.env.LTG_TEST_SOCKET;
@@ -54,7 +54,14 @@ try {
       await db.query(`UPDATE ltg_fields SET starts_at=now()-interval '1 minute',
         tee_times=tee_times || '{"fixture0":"2020-01-01T00:00:00Z"}',revision=revision+1 WHERE tournament_id=1`);
     } else if (cmd==='advance') {
-      await nextRound(db,1,2,times);
+      assert.equal(await confirmCut(db,1,[ids[3]],1),true);
+      assert.equal(await confirmCut(db,1,[ids[3]],1),false);
+      const { fixture3: omitted, ...nextTimes } = times;
+      await nextRound(db,1,2,{...nextTimes, fixture5:'2020-01-01T00:00:00Z'});
+    } else if (cmd==='withdraw-live') {
+      await withdrawal(db,1,ids[7],async()=>assert.fail('No post-start email'));
+      const recorded = await db.query('SELECT player_id FROM ltg_withdrawal_starts WHERE player_id=$1',[ids[7]]);
+      assert.equal(recorded.rowCount,1);
     } else if (cmd==='finish') {
       await db.query("UPDATE tournaments SET status='completed' WHERE id=1");
       await publishResults(db,1,[{fixture0:63,fixture2:60},{fixture0:60}],{fixture0:1});

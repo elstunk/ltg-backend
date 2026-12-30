@@ -17,7 +17,9 @@ export async function publish(db, tournament, odds, teeTimes) {
 
 export async function withdrawal(db, tournament, player, send = sendAlert) {
   await db.query(`WITH affected AS (
-    UPDATE ltg_fields f SET withdrawn=array_append(withdrawn,$2),revision=revision+1
+    UPDATE ltg_fields f SET withdrawn=array_append(withdrawn,$2),
+      withdrawn_in_round=withdrawn_in_round || jsonb_build_object($2::text,f.round_no),
+      revision=revision+1
     FROM tournaments t WHERE f.tournament_id=$1 AND t.id=$1 AND f.tiers ? $2
       AND NOT ($2=ANY(withdrawn))
     RETURNING f.tournament_id,f.round_no,
@@ -32,6 +34,24 @@ export async function withdrawal(db, tournament, player, send = sendAlert) {
     SELECT m.id,$2 FROM ltg_teams m JOIN affected USING(tournament_id)
     WHERE before_start AND $2=ANY(m.roster) ON CONFLICT DO NOTHING`, [tournament,player]);
   return dispatch(db, send);
+}
+
+// Record an official cut during the completed round, before advancing the field.
+export async function confirmCut(db, tournament, players, afterRound) {
+  if (!Number.isInteger(afterRound) || afterRound < 1 ||
+      !Array.isArray(players) || !players.length ||
+      players.some(id => typeof id !== 'string' || !id) ||
+      new Set(players).size !== players.length)
+    throw new Error('Expected confirmed cut golfers and the completed round');
+  const { rows } = await db.query(`UPDATE ltg_fields f SET cut_after_round=cut_after_round ||
+      (SELECT jsonb_object_agg(id,f.round_no) FROM unnest($2::text[]) id
+       WHERE NOT f.cut_after_round ? id), revision=revision+1
+    FROM tournaments t WHERE f.tournament_id=$1 AND t.id=f.tournament_id
+      AND t.status<>'completed' AND f.starts_at<=clock_timestamp() AND f.round_no=$3
+      AND f.tiers ?& $2 AND NOT (f.withdrawn && $2)
+      AND EXISTS (SELECT FROM unnest($2::text[]) id WHERE NOT f.cut_after_round ? id)
+    RETURNING f.tournament_id`, [tournament, players, afterRound]);
+  return Boolean(rows.length);
 }
 
 export async function dispatch(db, send = sendAlert) {

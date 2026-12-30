@@ -168,3 +168,23 @@ resume the lineup. This does not grant access or affect token verification. Link
 without an event ID retain their home destination. The browser fixture covers the
 return to the tournament and tests/access.test.js checks that URL input cannot
 replace the configured frontend origin.
+
+### Confirmed golfer status and bench swaps
+
+Migration 20270108 records the round of a withdrawal and the round after which
+an official cut was confirmed. Call the private `confirmCut(db, tournament,
+playerIds, afterRound)` helper with official cut decisions before advancing
+the field to the next round. A repeated confirmation leaves the revision
+unchanged. Missing results and missing tee times are insufficient evidence
+to mark a golfer as cut or withdrawn.
+
+The team endpoint returns confirmed cut IDs. An affected starter with no tee
+time may be benched in a later round when the cut or withdrawal was recorded
+in an earlier round. A recorded tee time still locks either side of a change.
+All incoming starters still need to qualify under the existing roster, tier
+and segment-use rules. Pre-start withdrawal email continues through its
+existing delivery setting.
+
+The status migration was tested on disposable PostgreSQL. The trusted live
+status feed remains to be connected. To undo the feature before rollout,
+revert the application commits and retain the new columns.

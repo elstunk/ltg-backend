@@ -14,12 +14,15 @@ export function current(team, now) {
   const round = team.round_no;
   const previous = Math.max(0, ...Object.keys(team.starters).map(Number).filter(n => n <= round));
   const rosterLocked = now >= Date.parse(team.starts_at) || round > 1 || team.status === 'live';
+  const cut = Object.keys(team.cut_after_round ?? {});
+  const noTeeBench = Object.keys(team.tiers).filter(id => !Number.isFinite(Date.parse(team.tee_times[id])) &&
+    (team.cut_after_round?.[id] < round || (team.withdrawn_in_round?.[id] < round && team.withdrawn.includes(id))));
   const locked = Object.keys(team.tiers).filter(id => {
     const time = Date.parse(team.tee_times[id]);
-    return (!Number.isFinite(time) && rosterLocked) || time <= now;
+    return (!Number.isFinite(time) && rosterLocked && !noTeeBench.includes(id)) || time <= now;
   });
   return { captain: team.captain, teamId: team.id, startsAt: team.starts_at, roster: team.roster, starters: team.starters[previous] || [], round,
-    rosterLocked, locked, withdrawn: team.withdrawn, version: team.version, revision: team.revision };
+    rosterLocked, locked, cut, noTeeBench, withdrawn: team.withdrawn, version: team.version, revision: team.revision };
 }
 
 function valid(ids, tiers, counts) {
@@ -39,8 +42,8 @@ export function validate(team, change, now) {
   if (old.rosterLocked && change.captain !== team.captain) return 'Captain locked.';
   if (old.rosterLocked && (old.roster.length !== 8 || roster.some(id => !old.roster.includes(id))))
     return 'Tournament roster locked.';
-  if (starters.some(id => old.withdrawn.includes(id) && !old.starters.includes(id)))
-    return 'Withdrawn golfers cannot be started.';
+  if (starters.some(id => (old.withdrawn.includes(id) || old.cut.includes(id)) && !old.starters.includes(id)))
+    return 'Cut or withdrawn golfers cannot be started.';
   if (!old.rosterLocked && roster.some(id => old.withdrawn.includes(id)))
     return 'Replace the withdrawn golfer before saving.';
   if (old.locked.some(id => old.starters.includes(id) !== starters.includes(id)))

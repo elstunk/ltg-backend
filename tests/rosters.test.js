@@ -53,3 +53,18 @@ test('smaller playoff fields support a complete roster and weekly captain', () =
     assert.equal(validate(field,change,0),null);
   }
 });
+
+test('only confirmed unavailable starters can leave a later round with no tee time', () => {
+  const times = {...team.tee_times};
+  delete times['0'];
+  const noTime = {...team,tee_times:times};
+  const swap = {...change,starters:['1','3','4','7']};
+  assert.match(validate(noTime,swap,1500), /no confirmed tee time/);
+  assert.equal(validate({...noTime,cut_after_round:{0:1}},swap,1500),null);
+  assert.equal(validate({...noTime,withdrawn:['0'],withdrawn_in_round:{0:1}},swap,1500),null);
+  assert.match(validate({...noTime,withdrawn:['0'],withdrawn_in_round:{0:2}},swap,1500), /no confirmed tee time/);
+  assert.match(validate({...team,cut_after_round:{0:1}},swap,2000), /already locked/);
+  assert.match(validate({...noTime,cut_after_round:{0:1}},swap,3000), /already locked/);
+  const saved = {...noTime,starters:{1:starters,2:swap.starters},cut_after_round:{0:1}};
+  assert.match(validate(saved,change,1500), /cannot be started/);
+});
