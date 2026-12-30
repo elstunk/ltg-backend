@@ -47,3 +47,5 @@ For each task, provide changed files, commit/PR links, tests actually run, remai
 Read RULES.md and README.md before continuing. The recovered baseline above is historical. PR 2 includes the PR 1 database work. The scoring and contest policy gaps remain unresolved.
 
 The owner-confirmed roster section in RULES.md supersedes one-pick examples. Tiers are locked once released. Use the owner-confirmed scoring section of RULES.md and tests/scoring.test.js.
+
+For season play read RULES.md, including the owner-confirmed season section. Do not infer an LTG season from all imported PGA events. Preserve segment-specific golfer availability independently of points.

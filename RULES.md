@@ -61,3 +61,16 @@ Exclude playoff strokes. Use the post-playoff result to decide the winner.
 
 Fantasy team tie resolution is open. Display shared ranks provisionally
 and do not allocate prizes or declare a sole winner from a tie.
+
+## Owner-confirmed season and availability · 2026-12-30
+
+- Each season has three independent segments of 7–10 tournaments each. Aim for similar segment sizes. KY has not finalized this year's tournament list. Do not infer membership from a PGA calendar.
+- Each manager may use the same golfer in at most three tournaments per segment. Reset at every segment boundary. Count one use for starting at least one round, regardless of how many rounds the golfer starts. Captaining never adds a use. A rostered golfer benched throughout consumes zero.
+- A withdrawal counts if the golfer occupied a starting seat when withdrawn or started earlier. A withdrawal entirely on the bench consumes zero. No completed round or minimum score is required for usage. Usage is independent of fantasy points and score drops.
+- Show uses and remaining availability alongside golfers. Prevent a fourth start in a different event. A golfer may keep starting in the same tournament on their third use.
+- Segment competitions use cumulative tournament points and drop one lowest tournament score per manager per segment, including only one when the low is tied. Track the overall cumulative leader separately. Allow midseason entry.
+- Preserve the tournament scoring, captain, frozen tiers, lineup and withdrawal rules above.
+
+### Working interpretations to review
+
+Overall standings include all tournament scores. The low-score exclusion applies only to the segment table. Count finalized entries only. For late entrants do not synthesize scores for weeks before entry. Show the drop provisionally as results arrive, including when the only available score is the lowest. No extra fantasy tie decision or payout rule. Annual event assignments remain pending.
