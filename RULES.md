@@ -1,0 +1,24 @@
+# LumberTier decision log · 2026-12-30
+
+## Authority and audit
+
+The owner requires preservation of existing mechanics and prohibits speculative rules. No owner-approved scoring specification or worked results were found in either repository. Both AGENTS files agree (backend f578295, frontend 0ac9013). Keep this distinction when extending the product.
+
+| Evidence | Observed behavior | Limit |
+| --- | --- | --- |
+| Backend 0c6c51f, data/mock.js and routes/lineup.js | Four sample players in A–D. Accepts a picks object and tiebreaker. All totals are zero, sorted ascending. | No scoring or tie formula. Guest identity is a mock. |
+| Backend 80c9015, src/routes/leaderboard.js | Orders golfer scores by pos_sort. | Golf results cannot rank fantasy entries. |
+| Backend 910d2bb and 20251101 baseline migration | Integer tournament IDs, users, lineups with JSON picks, leaderboard JSON snapshots. | No contest eligibility, pick limits or scoring constraints. The two purse migrations contain comments only. |
+| Frontend be082b0, LineupBuilder and research pages | One choice per displayed tier. A–D order, U fallback. Last-eight average, last-four trend, cuts and top-10/25 columns. | No definition of official tiers, U eligibility, form windows or weighting. Inactive app/lineup uses an array example. Active Vite code uses a map. |
+| Frontend 2a9c5d and current Leaderboard | Rank ascending, signed totals, zero displayed as E, tiebreaker column and optional 60-second refresh. | Display behavior does not define rank calculation. |
+
+## Reversible implementation decisions
+
+- PR 2 incorporates backend PR 1 through da5d069 so the handoff branch includes its database, schedule and research dependencies. Do not independently replay those migrations or treat the two PRs as separate installations.
+- Store optional supplied tiers on tournament membership. No automatic tier generation. Unassigned fields remain read-only. Fully tiered fields allow local drafts. The server advertises submission_enabled=false. Authenticated, structurally valid submissions return 409 and never write entries. Invalid picks return 400 and anonymous attempts return 401. No guest fallback.
+- The newest fantasy snapshot by updated_at then ID supplies ranks and totals. Only entries with entry_id are eligible for display. Unrecognized golfer snapshots return 503. Public names exclude emails. No snapshot yields an empty board. No calculation or live feed is implied.
+- Auth uses random single-use links and revocable seven-day bearer sessions. Only digests are stored for tokens. Default link lifetime is 30 minutes. Request limits are one link per address per minute and ten attempts per process per source IP per minute. Validate proxy behavior, retention, browser token storage and sender configuration before rollout. No real email sent in tests.
+
+## Open owner decisions
+
+Recover the latest rules chat or obtain an approved example tournament with player tiers, picks, raw results, expected totals and ranks. Include tie, cut, WD and DQ cases. Confirm tier construction and picks, eligibility, entry count, lock and edit times, payout rules if applicable, and visibility of picks before publication. Confirm permitted data use. Record the approving source and add fixtures before enabling writes or score calculation.

@@ -74,3 +74,25 @@ to the reported stroke total. A missing round conveys no cut or withdrawal
 status. No points, rankings or tiers are derived. Run node --test tests/schedule.test.js
 with TEST_DATABASE_URL pointing to a disposable migrated database for the
 rollback-based integration check.
+
+## Handoff integration · PR 2
+
+Read RULES.md for evidence, product blockers and the relationship with PR 1.
+Migration 20270102_access adds ltg_links, ltg_sessions and nullable membership
+tiers. Applied to isolated test Postgres and the Neon development project only.
+The active routes are in src/routes. The older routes/auth.js and in-memory
+mock handlers remain disconnected. Configure FRONTEND_URL, RESEND_API_KEY
+and RESEND_FROM privately for an approved mail environment. Otherwise link
+requests return 503. New links use a fragment and POST verification.
+GET verification remains for legacy clients. Never log query strings or tokens.
+
+Validation used npm ci --ignore-scripts --no-audit --no-fund in an isolated
+copy, npm run migrate and node scripts/check-fresh-db.js on a fresh local
+database, then npm test with TEST_DATABASE_URL for rollback-based tests.
+Without that variable the two database tests skip. Use a disposable DB only.
+Browser integrations are documented in the frontend RECOVERY.md.
+
+Rollback by reverting the application commits on a feature branch and restoring
+the prior frontend/API pair. Leave the additive migration and data in place.
+Disable mail configuration if needed. No reset, seed, destructive rollback
+or production environment change is part of this handoff.
