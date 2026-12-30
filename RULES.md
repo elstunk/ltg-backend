@@ -77,3 +77,28 @@ tiebreaker scope remains unconfirmed.
 ### Working interpretations to review
 
 Count finalized entries only. For late entrants do not synthesize scores for weeks before entry. Show the drop provisionally as results arrive, including when the only available score is the lowest. No extra fantasy tie decision or payout rule. Annual event assignments remain pending.
+
+## Schedule source and draft review
+
+KY confirmed the PGA Tour schedule as the starting point, with exceptions for
+events that do not fit LTG. No specific exclusion, season endpoint or segment
+assignment has been approved. Keep the imported research calendar separate
+from the competition schedule.
+
+### 2027 proposal only
+
+Based on the [ESPN PGA calendar](https://site.api.espn.com/apis/site/v2/sports/golf/pga/scoreboard?dates=2027)
+reviewed December 30, 2026. Recheck event dates, formats and individual
+scoring against the Tour before publication.
+
+- Exclude Zurich Classic (pairs) and Ryder Cup (team match play) because
+  LTG requires individual round stroke totals and individual finishing places.
+- Keep individual stroke-play pro-ams and no-cut events eligible.
+- For one event per week, prefer Genesis Invitational over Puerto Rico,
+  Truist over Myrtle Beach, Scottish Open over ISCO and The Open over Corales.
+  These are scheduling choices, not format exclusions.
+- Ending before the FedExCup playoffs gives 28 events including all four majors.
+  Proposed segments are American Express through Houston (10), Valero through
+  Memorial (9), and RBC Canadian Open through GO by Raymond James (9).
+  Including St. Jude and BMW instead yields 30 events, allowing 10 per segment.
+  Including the Tour Championship too would require dropping another event.
