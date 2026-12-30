@@ -11,6 +11,7 @@ test('one tied minimum per segment, all weeks overall, no manufactured late scor
   assert.deepEqual(boards.map(rows => rows[0]?.total),[82.5,47.5,12.5,undefined]);
   assert.equal(boards[1][0].dropped,22.5);
   assert.equal(boards[0][0].played,5);
+  assert.equal(boards[0][0].dropped,0);
 });
 
 test('reject incomplete and duplicate schedules', async () => {
