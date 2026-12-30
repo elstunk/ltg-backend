@@ -34,9 +34,11 @@ test('sign in, prevent replay, protect drafts and revoke access', {
     const post = (path, payload, headers) => app.inject({ method: 'POST', url: '/api/' + path, payload, headers });
     const email = 'test@example.invalid';
     assert.equal((await post('auth/request-link', { email: 'bad' })).statusCode, 400);
-    for (let n = 0; n < 2; n++) assert.equal((await post('auth/request-link', { email })).statusCode, 200);
+    for (let n = 0; n < 2; n++) assert.equal((await post('auth/request-link', { email, event: '99999' })).statusCode, 200);
     assert.equal(links.length, 1);
-    const token = new URLSearchParams(links[0].hash.slice(1)).get('token');
+    const fragment = new URLSearchParams(links[0].hash.slice(1));
+    assert.equal(fragment.get('event'), '99999');
+    const token = fragment.get('token');
     const login = await post('auth/verify-link', { token });
     assert.equal(login.statusCode, 200);
     assert.equal((await post('auth/verify-link', { token })).statusCode, 400);
@@ -110,9 +112,12 @@ test('sign in, prevent replay, protect drafts and revoke access', {
     assert.equal(JSON.stringify(season).includes('@'),false);
     await post('auth/logout', {}, headers);
     assert.equal((await me()).statusCode, 401);
-    await post('auth/request-link', { email: 'expired@example.invalid' });
+    await post('auth/request-link', { email: 'expired@example.invalid', event: 'https://other.invalid' });
     await pool.query("UPDATE ltg_links SET requested_at=now()-interval '2 days' WHERE email=$1", ['expired@example.invalid']);
-    const expired = new URLSearchParams(links[1].hash.slice(1)).get('token');
+    const expiredFragment = new URLSearchParams(links[1].hash.slice(1));
+    assert.equal(links[1].origin, 'https://example.invalid');
+    assert.equal(expiredFragment.has('event'), false);
+    const expired = expiredFragment.get('token');
     assert.equal((await post('auth/verify-link', { token: expired })).statusCode, 400);
   } finally {
     await pool.query('ROLLBACK');

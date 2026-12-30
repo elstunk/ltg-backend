@@ -58,6 +58,10 @@ try {
     } else if (cmd==='finish') {
       await db.query("UPDATE tournaments SET status='completed' WHERE id=1");
       await publishResults(db,1,[{fixture0:63,fixture2:60},{fixture0:60}],{fixture0:1});
+    } else if (cmd==='finish-second') {
+      await db.query("UPDATE ltg_fields SET starts_at=now()-interval '1 minute' WHERE tournament_id=2");
+      await db.query("UPDATE tournaments SET status='completed' WHERE id=2");
+      await publishResults(db,2,[{fixture0:60,fixture2:60}],{fixture2:1});
     } else throw new Error('Unknown fixture command');
     console.log('ok');
   }

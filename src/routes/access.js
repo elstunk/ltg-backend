@@ -38,7 +38,13 @@ export async function accessRoutes(app, { send = deliver, frontend = process.env
       ON CONFLICT(email) DO UPDATE SET digest=excluded.digest, requested_at=now(), used_at=NULL
       WHERE ltg_links.requested_at < now()-interval '1 minute' RETURNING 1`, [email, hash(secret)]);
     if (result.rows.length) {
-      const sent = await send(email, origin.origin + '/auth/verify#token=' + secret);
+      const fragment = new URLSearchParams({ token: secret });
+      const event = req.body?.event;
+      if (typeof event === 'string' && /^[1-9][0-9]{0,9}$/.test(event) && Number(event) <= 2147483647)
+        fragment.set('event', event);
+      const url = new URL('/auth/verify', origin);
+      url.hash = fragment.toString();
+      const sent = await send(email, url.href);
       if (!sent.ok) return unavailable(reply);
     }
     return { ok: true };

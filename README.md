@@ -158,3 +158,12 @@ mail and synthetic events in a rolled-back transaction. PostgreSQL sequences can
 advance. Never register the fixture redirect in the application. See frontend RECOVERY.md
 for the paired run. This checks the application logic without testing live feeds,
 real email delivery or deployment configuration.
+
+### Sign-in from a lineup
+
+The link request may include an event ID. The sender includes a valid numeric
+event ID in the fragment of the existing verification URL so the frontend can
+resume the lineup. This does not grant access or affect token verification. Links
+without an event ID retain their home destination. The browser fixture covers the
+return to the tournament and tests/access.test.js checks that URL input cannot
+replace the configured frontend origin.
