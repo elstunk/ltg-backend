@@ -35,3 +35,21 @@ test('same-tier replacement before first tee only', () => {
   assert.ok(validate(before,{...change,round:1},999));
   assert.equal(validate(before,{...change,round:1},1000),null);
 });
+
+test('smaller playoff fields support a complete roster and weekly captain', () => {
+  for (const size of [70, 50, 30]) {
+    const tiers = rankField(Array.from({length:size}, (_,i) => ({
+      player_id: String(i), decimal: 2 + i
+    })));
+    const byTier = tier => Object.keys(tiers).filter(id => tiers[id] === tier);
+    const quarter = Math.round(size / 4);
+    assert.deepEqual(['A','B','C'].map(t => byTier(t).length),
+      [quarter, size - 2*quarter, quarter]);
+    const picks = n => [...byTier('A').slice(0,n), ...byTier('B').slice(0,n*2), ...byTier('C').slice(0,n)];
+    const field = {tiers, starts_at:new Date(10000), round_no:1, tee_times:{},
+      withdrawn:[], roster:[], starters:{}, version:0, revision:1};
+    const change = {roster:picks(2),starters:picks(1),captain:picks(2)[1],
+      version:0,revision:1,round:1};
+    assert.equal(validate(field,change,0),null);
+  }
+});

@@ -53,3 +53,12 @@ These choices leave 30 events, the maximum for three segments.
 | 2027-08-12 | FedEx St. Jude Championship | 401916404 |
 | 2027-08-19 | BMW Championship | 401916405 |
 | 2027-08-26 | TOUR Championship | 401916406 |
+
+## Recheck before publication
+
+Run `node scripts/check-calendar.js` from the backend root to compare this draft
+with ESPN. Optionally pass a saved 2027 scoreboard JSON file as the first argument.
+This checks segment sizes, event identities, dates, ordering, overlaps and playoff
+coverage without database access. It cannot verify competition formats, odds,
+tee times, roster availability after previous uses or owner approval.
+The 70-, 50- and 30-player roster tests use synthetic fields.
