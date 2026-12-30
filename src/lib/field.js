@@ -19,11 +19,18 @@ export async function withdrawal(db, tournament, player, send = sendAlert) {
   await db.query(`WITH affected AS (
     UPDATE ltg_fields f SET withdrawn=array_append(withdrawn,$2),revision=revision+1
     FROM tournaments t WHERE f.tournament_id=$1 AND t.id=$1 AND f.tiers ? $2
-      AND NOT ($2=ANY(withdrawn)) AND f.round_no=1 AND f.starts_at>clock_timestamp()
-      AND t.status='upcoming' RETURNING f.tournament_id
+      AND NOT ($2=ANY(withdrawn))
+    RETURNING f.tournament_id,f.round_no,
+      (f.round_no=1 AND f.starts_at>clock_timestamp() AND t.status='upcoming') AS before_start
+  ), recorded AS (
+    INSERT INTO ltg_withdrawal_starts(team_id,player_id)
+    SELECT m.id,$2 FROM ltg_teams m JOIN affected a USING(tournament_id)
+    WHERE (SELECT value FROM jsonb_each(m.starters)
+      WHERE key::int<=a.round_no ORDER BY key::int DESC LIMIT 1) ? $2
+    ON CONFLICT DO NOTHING
   ) INSERT INTO ltg_withdrawal_alerts(team_id,player_id)
     SELECT m.id,$2 FROM ltg_teams m JOIN affected USING(tournament_id)
-    WHERE $2=ANY(m.roster) ON CONFLICT DO NOTHING`, [tournament,player]);
+    WHERE before_start AND $2=ANY(m.roster) ON CONFLICT DO NOTHING`, [tournament,player]);
   return dispatch(db, send);
 }
 

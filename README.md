@@ -122,3 +122,29 @@ order. No live provider is wired. The leaderboard uses these records when
 available and preserves legacy snapshot display otherwise. Run npm test
 with TEST_DATABASE_URL on disposable PostgreSQL. Roll back the application
 pair together and retain the additive migration.
+
+## Season setup
+
+Apply migrations 20270105 and 20270106 in order. Both are on development
+Neon with no season selected. Publish once before enrollment using schedule
+from src/lib/season.js with a four-digit year and three arrays of distinct
+tournament IDs, each containing 7–10 IDs. The helper does not select events.
+Use only an owner-confirmed schedule. Existing PGA dates are research data.
+
+GET /api/seasons and /api/seasons/:year return published years, schedule
+and finalized standings. Manager labels are anonymous per season. An authenticated
+manager may POST /api/team/:id/join for an upcoming published event with frozen
+tiers before first tee. No retroactive entry. No automatic charges or enrollment.
+This replaces manual provisioning for those scheduled tournaments.
+
+Saved starts reserve availability, including in future events, so overlapping
+edits cannot schedule four uses. Editing away all starts before lock releases
+the reservation unless a withdrawal occurred in a starting seat. Captains
+and bench seats alone consume no use. A player at the cap may sit on the
+bench. Database checks serialize saves for a manager and ignore repeat rounds.
+Record withdrawals only on trusted confirmation. The alert path remains opt-in.
+
+Run npm test with TEST_DATABASE_URL pointing to a disposable migrated DB.
+Tests use synthetic schedule rows inside rolled-back transactions. Rollback
+by restoring the prior app pair, leaving additive tables intact. The cap
+trigger remains active for scheduled events. No production changes.

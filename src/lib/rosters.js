@@ -39,6 +39,8 @@ export function validate(team, change, now) {
   if (old.rosterLocked && change.captain !== team.captain) return 'Captain locked.';
   if (old.rosterLocked && (old.roster.length !== 8 || roster.some(id => !old.roster.includes(id))))
     return 'Tournament roster locked.';
+  if (starters.some(id => old.withdrawn.includes(id) && !old.starters.includes(id)))
+    return 'Withdrawn golfers cannot be started.';
   if (!old.rosterLocked && roster.some(id => old.withdrawn.includes(id)))
     return 'Replace the withdrawn golfer before saving.';
   if (old.locked.some(id => old.starters.includes(id) !== starters.includes(id)))

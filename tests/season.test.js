@@ -1,0 +1,50 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import pg from 'pg';
+import { standings, schedule, availability } from '../src/lib/season.js';
+
+test('one tied minimum per segment, all weeks overall, no manufactured late scores', () => {
+  const team = {id:1,manager:4,roster:[...'abcdefgh'],captain:'a',starters:{1:[...'abcd']}};
+  const event = (segment, score) => ({segment,teams:[team],regulation:[{a:score,x:60}],finishes:{x:1}});
+  const boards = standings([event(1,60),event(1,61),event(1,61),event(2,65),event(2,70),
+    {...event(3,60),finishes:null}]);
+  assert.deepEqual(boards.map(rows => rows[0]?.total),[82.5,47.5,12.5,undefined]);
+  assert.equal(boards[1][0].dropped,22.5);
+  assert.equal(boards[0][0].played,5);
+});
+
+test('reject incomplete and duplicate schedules', async () => {
+  await assert.rejects(schedule(null,2099,[[],[],[]]),/three segments/);
+  await assert.rejects(schedule(null,2099,Array(3).fill(Array(7).fill(1))),/distinct/);
+});
+
+test('three events per segment even across captain starts, repeated rounds and edits', {
+  skip: !process.env.TEST_DATABASE_URL
+}, async () => {
+  const db = new pg.Client({connectionString:process.env.TEST_DATABASE_URL});
+  await db.connect();
+  try {
+    await db.query('BEGIN');
+    const ids = Array.from({length:21},(_,i)=>81000+i);
+    await db.query("INSERT INTO tournaments(id,name) SELECT n,'Test '||n FROM unnest($1::int[]) n",[ids]);
+    await schedule(db,2098,[ids.slice(0,7),ids.slice(7,14),ids.slice(14)]);
+    await db.query("INSERT INTO users(id,email) VALUES(81000,'season@example.invalid')");
+    await db.query("INSERT INTO ltg_fields(tournament_id,starts_at,tiers,tee_times) SELECT n,now(),'{}','{}' FROM unnest($1::int[]) n",[ids]);
+    const insert = id => db.query(`INSERT INTO ltg_teams(tournament_id,user_id,roster,captain,starters)
+      VALUES($1,81000,'{a,b}','b','{"1":["a"],"2":["a"]}')`,[id]);
+    for (const n of [0,1,2,7]) await insert(ids[n]);
+    const usage = async n => (await availability(db,{user_id:81000,tournament_id:ids[n],starters:{}})).otherStarts;
+    assert.deepEqual(await usage(2),{a:2});
+    assert.deepEqual(await usage(3),{a:3});
+    assert.deepEqual(await usage(8),{a:1});
+    await db.query("UPDATE ltg_teams SET starters=starters WHERE tournament_id=$1",[ids[2]]);
+    await db.query('SAVEPOINT cap');
+    await assert.rejects(insert(ids[3]), {code:'LT003'});
+    await db.query('ROLLBACK TO cap');
+    await db.query("UPDATE ltg_teams SET starters='{}' WHERE tournament_id=$1",[ids[0]]);
+    await insert(ids[3]);
+  } finally {
+    await db.query('ROLLBACK');
+    await db.end();
+  }
+});

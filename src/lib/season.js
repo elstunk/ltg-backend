@@ -1,0 +1,56 @@
+import { scoreTeams } from './scoring.js';
+
+// Private, one-time publication. Never derive assignments from tour dates.
+export async function schedule(db, season, segments) {
+  if (!Number.isInteger(season) || !Array.isArray(segments) || segments.length !== 3 ||
+      segments.some(events => !Array.isArray(events) || events.length < 7 || events.length > 10) ||
+      segments.flat().some(id => !Number.isSafeInteger(id) || id < 1) ||
+      new Set(segments.flat()).size !== segments.flat().length)
+    throw new Error('Expected three segments of 7–10 distinct tournaments');
+  const slots = segments.flatMap((events,i) => events.map((id,j) =>
+    ({ id, segment:i+1, slot:j+1 })));
+  return db.query(`INSERT INTO ltg_schedule(season,segment,slot,tournament_id)
+    SELECT $1,segment,slot,id FROM jsonb_to_recordset($2) AS e(id int,segment int,slot int)`,
+    [season,JSON.stringify(slots)]);
+}
+
+export function standings(events) {
+  const managers = new Map();
+  for (const event of events) {
+    if (!event.finishes) continue;
+    const teams = new Map(event.teams.map(t => [t.id,t]));
+    for (const result of scoreTeams(event.teams,event.regulation,event.finishes)) {
+      const manager = teams.get(result.entry_id).manager;
+      if (!managers.has(manager)) managers.set(manager,[[],[],[]]);
+      managers.get(manager)[event.segment-1].push(result.total);
+    }
+  }
+  // Index 0 is the overall competition. Drop once only in the segment views.
+  return [0,1,2,3].map(segment => {
+    const rows = [];
+    for (const [manager,segments] of managers) {
+      const scores = segment ? segments[segment-1] : segments.flat();
+      if (!scores.length) continue;
+      const dropped = segment ? Math.min(...scores) : 0;
+      const total = scores.reduce((sum,n) => sum+n,0) - dropped;
+      rows.push({ manager, played:scores.length, dropped, total });
+    }
+    rows.sort((a,b) => b.total-a.total);
+    rows.forEach((row,i) => {
+      row.rank = rows[i-1]?.total === row.total ? rows[i-1].rank : i+1;
+    });
+    return rows;
+  });
+}
+
+export async function availability(db, team) {
+  const {rows} = await db.query(`SELECT s.season,s.segment,u.player_id,count(u.player_id) FILTER (WHERE u.tournament_id<>s.tournament_id) AS used,
+    bool_or(u.tournament_id=s.tournament_id) AS included
+    FROM ltg_schedule s LEFT JOIN ltg_starts u ON u.season=s.season AND u.segment=s.segment
+      AND u.user_id=$1
+    WHERE s.tournament_id=$2 GROUP BY s.season,s.segment,u.player_id`,[team.user_id,team.tournament_id]);
+  if (!rows.length) return {};
+  return { season:rows[0].season,segment:rows[0].segment,
+    otherStarts:Object.fromEntries(rows.filter(r=>r.player_id && Number(r.used)>0).map(r=>[r.player_id,Number(r.used)])),
+    thisEvent:rows.filter(r => r.included).map(r => r.player_id) };
+}

@@ -32,10 +32,11 @@ export async function buildTournamentRoutes(app) {
     }
     const { rows } = await pool.query(
       `SELECT t.id, t.name, t.tour, t.start_date, t.end_date, t.status,
-              f.source_url, f.rounds, c.tournament_id AS contest_id,
+              f.source_url, f.rounds, c.tournament_id AS contest_id, s.season, s.segment,
               CASE WHEN c.tiers IS NULL THEN f.tier ELSE c.tiers->>f.player_id END AS tier,
               c.tee_times->>f.player_id AS tee_time, f.player_id=ANY(c.withdrawn) AS withdrawn, p.player_id, p.name AS player_name, p.country
          FROM tournaments t
+         LEFT JOIN ltg_schedule s ON s.tournament_id=t.id
          LEFT JOIN ltg_fields c ON c.tournament_id=t.id
          LEFT JOIN tournament_players f ON f.tournament_id = t.id AND
            (CASE WHEN c.tiers IS NULL THEN f.listed ELSE c.tiers ? f.player_id END)
@@ -47,6 +48,7 @@ export async function buildTournamentRoutes(app) {
       meta: { id: rows[0].id, name, tour, start_date, end_date, status, source_url },
       field_only: !rows.every(row => row.tier?.trim()),
       submission_enabled: Boolean(rows[0].contest_id),
+      season: rows[0].season, segment: rows[0].segment,
       player_form: rows.filter(row => row.player_id).map(row => ({
         player_id: row.player_id, name: row.player_name, country: row.country, rounds: row.rounds, tier: row.tier, tee_time: row.tee_time, withdrawn: Boolean(row.withdrawn)
       }))

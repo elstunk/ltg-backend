@@ -1,3 +1,4 @@
+import { registerSeasons } from './seasons.js';
 import { registerTeams } from './teams.js';
 import { createHash, randomBytes } from 'node:crypto';
 
@@ -79,4 +80,5 @@ export async function accessRoutes(app, { send = deliver, frontend = process.env
   });
 
   registerTeams(app, account);
+  registerSeasons(app, account);
 }
