@@ -1,3 +1,4 @@
+import { scoreTeams } from '../lib/scoring.js';
 const safeId = value => typeof value === 'number' ||
   (typeof value === 'string' && /^[a-zA-Z0-9_.:-]+$/.test(value));
 
@@ -27,6 +28,17 @@ export async function buildLeaderboardRoutes(app) {
     const { tournamentId } = req.params;
     if (!/^[1-9]\d{0,9}$/.test(tournamentId) || Number(tournamentId) > 2147483647)
       return reply.code(400).send({ error: 'Invalid tournament ID' });
+    const { rows: scored } = await app.pg.pool.query(
+      `SELECT r.regulation,r.finishes,r.updated_at,
+        coalesce(jsonb_agg(jsonb_build_object('id',m.id,'roster',m.roster,
+          'captain',m.captain,'starters',m.starters)) FILTER (WHERE m.id IS NOT NULL),'[]') AS teams
+       FROM ltg_results r LEFT JOIN ltg_teams m ON m.tournament_id=r.tournament_id AND m.version>0
+       WHERE r.tournament_id=$1 GROUP BY r.tournament_id`, [tournamentId]);
+    if (scored.length) {
+      const { teams, regulation, finishes, updated_at } = scored[0];
+      return { ok: true, scoring: 'ltg', final: finishes !== null, updated_at,
+        leaderboard: scoreTeams(teams, regulation, finishes) };
+    }
     const { rows } = await app.pg.pool.query(
       `SELECT data,updated_at FROM leaderboard WHERE tournament_id=$1
        ORDER BY updated_at DESC NULLS LAST,id DESC LIMIT 1`, [tournamentId]);

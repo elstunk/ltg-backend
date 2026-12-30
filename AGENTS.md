@@ -46,4 +46,4 @@ For each task, provide changed files, commit/PR links, tests actually run, remai
 ## Integration update
 Read RULES.md and README.md before continuing. The recovered baseline above is historical. PR 2 includes the PR 1 database work. The scoring and contest policy gaps remain unresolved.
 
-The owner-confirmed roster section in RULES.md supersedes one-pick examples. Tiers are locked once released. No scoring formula has been approved.
+The owner-confirmed roster section in RULES.md supersedes one-pick examples. Tiers are locked once released. Use the owner-confirmed scoring section of RULES.md and tests/scoring.test.js.

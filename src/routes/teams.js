@@ -35,16 +35,16 @@ export function registerTeams(app, account) {
     const changed = [...new Set([...old.starters, ...change.starters])]
       .filter(id => old.starters.includes(id) !== change.starters.includes(id));
     // Recheck both sides of swaps and the tournament boundary at write time.
-    const { rows } = await db.query(`UPDATE ltg_teams m SET roster=$1,
+    const { rows } = await db.query(`UPDATE ltg_teams m SET roster=$1,captain=$9,
       starters=m.starters || jsonb_build_object(f.round_no::text,$2::jsonb),version=m.version+1
       FROM ltg_fields f JOIN tournaments t ON t.id=f.tournament_id
       WHERE m.id=$3 AND m.version=$4 AND f.tournament_id=m.tournament_id AND f.revision=$5
         AND f.round_no=$6 AND t.status IS NOT DISTINCT FROM $7
-        AND (clock_timestamp()<f.starts_at OR (m.roster @> $1 AND m.roster <@ $1))
+        AND (clock_timestamp()<f.starts_at OR (m.captain=$9 AND m.roster @> $1 AND m.roster <@ $1))
         AND NOT EXISTS (SELECT FROM unnest($8::text[]) AS p(id)
           WHERE coalesce((f.tee_times->>p.id)::timestamptz,f.starts_at)<=clock_timestamp())
       RETURNING m.id AS entry_id,m.version`, [change.roster, JSON.stringify(change.starters),
-      team.id, team.version, team.revision, team.round_no, team.status, changed]);
+      team.id, team.version, team.revision, team.round_no, team.status, changed, change.captain]);
     if (!rows.length) return reply.code(409).send({ error: 'Team or tee time changed. Reload.' });
     return { ok: true, ...rows[0] };
   });

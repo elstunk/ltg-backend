@@ -1,3 +1,4 @@
+import { publishResults } from '../src/lib/scoring.js';
 import { publish, withdrawal, nextRound } from '../src/lib/field.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -71,7 +72,7 @@ test('sign in, prevent replay, protect drafts and revoke access', {
       Object.fromEntries(ids.map(id=>[id,'2099-01-01T00:00:00Z'])));
     await pool.query("INSERT INTO ltg_teams(tournament_id,user_id) SELECT 99999,id FROM users WHERE email=$1",[email]);
     const state = (await app.inject({url:'/api/team/99999',headers})).json();
-    const payload = {...state,tournament_id:99999,roster:[0,1,3,4,5,6,7,8].map(i=>ids[i]),
+    const payload = {...state,captain:ids[0],tournament_id:99999,roster:[0,1,3,4,5,6,7,8].map(i=>ids[i]),
       starters:[0,3,4,7].map(i=>ids[i])};
     assert.equal((await post('lineup/submit',payload,headers)).statusCode,200);
     assert.equal((await post('lineup/submit',payload,headers)).statusCode,409);
@@ -88,6 +89,17 @@ test('sign in, prevent replay, protect drafts and revoke access', {
     const second = (await app.inject({url:'/api/team/99999',headers})).json();
     assert.deepEqual(second.starters,payload.starters);
     assert.equal(second.rosterLocked,true);
+    assert.equal(second.captain, ids[0]);
+    const changed = {...second,tournament_id:99999,captain:ids[3]};
+    assert.equal((await post('lineup/submit',changed,headers)).statusCode,409);
+    await publishResults(pool,99999,[{[ids[0]]:63, outside:60}]);
+    const points = (await app.inject('/api/leaderboard/99999')).json().leaderboard[0];
+    assert.equal(points.total,17.5);
+    await pool.query("UPDATE tournaments SET status='completed' WHERE id=99999");
+    await publishResults(pool,99999,[{[ids[0]]:63, outside:60}],{[ids[0]]:1});
+    const final = (await app.inject('/api/leaderboard/99999')).json();
+    assert.equal(final.leaderboard[0].total,42.5);
+    assert.equal(final.final,true);
     await post('auth/logout', {}, headers);
     assert.equal((await me()).statusCode, 401);
     await post('auth/request-link', { email: 'expired@example.invalid' });

@@ -18,7 +18,7 @@ export function current(team, now) {
     const time = Date.parse(team.tee_times[id]);
     return (!Number.isFinite(time) && rosterLocked) || time <= now;
   });
-  return { teamId: team.id, startsAt: team.starts_at, roster: team.roster, starters: team.starters[previous] || [], round,
+  return { captain: team.captain, teamId: team.id, startsAt: team.starts_at, roster: team.roster, starters: team.starters[previous] || [], round,
     rosterLocked, locked, withdrawn: team.withdrawn, version: team.version, revision: team.revision };
 }
 
@@ -35,6 +35,8 @@ export function validate(team, change, now) {
       team.status === 'completed') return 'Round or team changed. Reload.';
   if (!valid(roster, team.tiers, [2,4,2]) || !valid(starters, team.tiers, [1,2,1]) ||
       starters.some(id => !roster.includes(id))) return 'Check roster and starter counts.';
+  if (!roster.includes(change.captain)) return 'Choose a captain from your roster.';
+  if (old.rosterLocked && change.captain !== team.captain) return 'Captain locked.';
   if (old.rosterLocked && (old.roster.length !== 8 || roster.some(id => !old.roster.includes(id))))
     return 'Tournament roster locked.';
   if (!old.rosterLocked && roster.some(id => old.withdrawn.includes(id)))

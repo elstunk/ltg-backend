@@ -109,3 +109,16 @@ It queues alerts and attempts delivery immediately. Retry dispatch for unsent ro
 Live mail needs LTG_WITHDRAWAL_MAIL=1, sender settings and approval. No live feed or
 retry worker is connected. Only a fake sender was tested. To roll back restore the
 previous API and UI together, leave additive tables intact and disable mail.
+
+## Scoring
+
+Migration 20270104_scoring adds captain and ltg_results in development.
+Call publishResults(db, tournamentId, regulation, finishes) privately with
+chronological maps of player IDs to completed regulation strokes from the
+full field, including non-rostered competitors. Only publish after confirming
+round completeness. Omit unfinished players. Supply official numeric places
+including shared ranks only at finalization. Never infer finishes from feed
+order. No live provider is wired. The leaderboard uses these records when
+available and preserves legacy snapshot display otherwise. Run npm test
+with TEST_DATABASE_URL on disposable PostgreSQL. Roll back the application
+pair together and retain the additive migration.

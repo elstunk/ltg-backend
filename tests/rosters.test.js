@@ -6,9 +6,9 @@ const odds = Array.from({length:10}, (_,i) => ({player_id:String(i), decimal:2+i
 const tiers = rankField(odds);
 const roster = ['0','1','3','4','5','6','7','8'];
 const starters = ['0','3','4','7'];
-const team = { roster, starters: {1:starters}, tiers, withdrawn: [], round_no: 2,
+const team = { captain: "0", roster, starters: {1:starters}, tiers, withdrawn: [], round_no: 2,
   starts_at: new Date(1000), tee_times: Object.fromEntries(roster.map(id => [id,new Date(id==='0' ? 2000 : 3000)])) };
-const change = { roster, starters, round: 2 };
+const change = { captain: "0", roster, starters, round: 2 };
 
 test('decimal odds, fractional boundaries and stable ties', () => {
   assert.equal(Object.values(tiers).join(''), 'AAABBBBCCC');

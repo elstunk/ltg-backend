@@ -40,3 +40,24 @@ The eight golfers lock at tournament start. Carry starters forward from the last
 Round N/4 to nearest integer (half up) for each outside tier and assign the remainder to B. Break equal decimal win odds by stable player ID, ascending lexical order. Require one complete market. Use earliest supplied first-round tee time for the tournament boundary and server clock for enforcement. Use explicit schedule updates for delays. Missing times after start lock conservatively.
 
 The development model uses one explicitly provisioned team per account and tournament. This is not an approved entry limit. GET /api/team/:id supplies roster, starters, round, version and revision. POST /api/lineup/submit accepts these with tournament_id. Reject stale edits. Never auto-enroll or publish odds from sample data. Scoring, tiebreaks, fees, eligibility and prizes remain open.
+
+## Owner-confirmed scoring · supersedes the placeholder totals
+
+Choose one of the eight rostered golfers as captain before the tournament starts.
+The captain locks with the roster. Apply 1.25× to all points the captain earns,
+including finish bonuses. Preserve exact quarter points.
+
+For each regulation round, every starter with a finished round earns
+max(0, 20 − 2 × (strokes − lowest completed round in the entire field)).
+All tied lows earn 20. At a low of 60, a 63 earns 14 and a 73 earns 0.
+Benched golfers earn no round points. Missed cuts, withdrawals and DQs do
+not erase finished rounds. Missing and unfinished rounds earn nothing.
+
+At the final result, golfers started at least once earn 20 for first, 10
+for second including ties, or 5 for third including ties. Sunday bench
+status does not disqualify a prior starter. Use official finishing places.
+Three golfers tied second receive 10 each and the next place is fifth.
+Exclude playoff strokes. Use the post-playoff result to decide the winner.
+
+Fantasy team tie resolution is open. Display shared ranks provisionally
+and do not allocate prizes or declare a sole winner from a tie.
