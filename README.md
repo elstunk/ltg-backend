@@ -48,3 +48,29 @@ the ESPN flag label. The four events have 559 entries and 283 distinct players.
 GET /api/tournament/:id/research returns meta, field_only=true and player_form
 with names, IDs and countries. No tiers, rankings, fantasy scores or inferred form
 are supplied. Empty fields return an empty array. Missing events return 404.
+
+## Development schedule and research
+
+Install the locked dependencies with npm ci. Use a private DATABASE_URL for the
+intended development database and apply npm run migrate using direct Postgres.
+The server and npm run sync additionally support NEON_HTTP=1 for Neon HTTPS
+access where port 5432 is blocked. The migration runner still uses pg.
+
+Run npm run sync once, or set PGA_DAILY_SYNC=1 on a single backend instance
+to refresh on startup and every 24 hours while running. Off by default.
+Sleeping hosts cannot guarantee daily refreshes. Never put the database URL
+in Vite or commit it. No public write endpoint is required.
+
+The import checks ESPN PGA season scoreboards for events ending in the last
+seven days through starts in the next 90 days. It requests date-specific fields
+within 14 days of the start. Each event commits separately. Retry a failed run
+after checking upstream availability. Missing schedules are not deleted.
+Empty or smaller rosters do not unlist absent golfers, so withdrawals can lag.
+Team competitions and malformed players require review. ESPN availability and
+permitted production use need checking before release.
+
+The research response includes rounds only when 18 positive hole scores sum
+to the reported stroke total. A missing round conveys no cut or withdrawal
+status. No points, rankings or tiers are derived. Run node --test tests/schedule.test.js
+with TEST_DATABASE_URL pointing to a disposable migrated database for the
+rollback-based integration check.

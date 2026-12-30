@@ -29,7 +29,7 @@ try {
   await client.query("INSERT INTO tournament_players VALUES (1, 'p1', 'https://example.com')");
   const field = await get("tournament/1/research");
   assert.equal(field.field_only, true);
-  assert.deepEqual(field.player_form, [{ player_id: "p1", name: "Test", country: null }]);
+  assert.deepEqual(field.player_form, [{ player_id: "p1", name: "Test", country: null, rounds: [] }]);
   assert.equal((await get("tournaments"))[0].id, 1);
   assert.equal((await get("tournaments/1")).name, "Test");
   assert.equal((await get("players/p1")).player_id, "p1");

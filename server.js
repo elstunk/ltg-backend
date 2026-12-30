@@ -3,7 +3,8 @@ import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import swagger from '@fastify/swagger';
 import swaggerUi from '@fastify/swagger-ui';
-import pkg from 'pg';
+import { database } from './src/lib/database.js';
+import { sync } from './src/lib/schedule.js';
 import dotenv from 'dotenv';
 
 import { buildPlayerRoutes } from './src/routes/player.js';
@@ -11,7 +12,6 @@ import { buildTournamentRoutes } from './src/routes/tournament.js';
 import * as leaderboardMod from './src/routes/leaderboard.js';
 
 dotenv.config();
-const { Pool } = pkg;
 
 const app = Fastify({
   logger: {
@@ -20,7 +20,7 @@ const app = Fastify({
   },
 });
 
-const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+const pool = await database();
 app.decorate('pg', { pool });
 
 // Log each route
@@ -44,6 +44,24 @@ app.log.info('[boot] leaderboard module keys: ' + Object.keys(leaderboardMod).jo
 const leaderboardPlugin = leaderboardMod.default ?? leaderboardMod.buildLeaderboardRoutes;
 if (!leaderboardPlugin) throw new Error('src/routes/leaderboard.js must export default or buildLeaderboardRoutes');
 await app.register(leaderboardPlugin, { prefix: '/api' });
+
+// Enable on a single always-running instance only. No public sync route.
+if (process.env.PGA_DAILY_SYNC === '1') {
+  let timer;
+  async function refresh() {
+    try {
+      const events = await sync(pool);
+      app.log.info({ events }, 'PGA schedule refreshed');
+    } catch (error) {
+      app.log.error({ code: error.code || error.name }, 'PGA refresh failed');
+    } finally {
+      timer = setTimeout(refresh, 86400000);
+      timer.unref();
+    }
+  }
+  app.addHook('onClose', async () => clearTimeout(timer));
+  void refresh();
+}
 
 // Listen
 const portBase = Number(process.env.PORT || 3000);

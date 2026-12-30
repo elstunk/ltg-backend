@@ -11,7 +11,9 @@ export async function buildTournamentRoutes(app) {
       const { rows } = await pool.query(`
         select *
         from tournaments
-        order by start_date desc nulls last
+        order by case when status='live' then 0 when status='upcoming' then 1 else 2 end,
+          case when status='upcoming' then start_date end asc,
+          start_date desc nulls last, id
         limit 500
       `);
       return rows;
@@ -30,9 +32,9 @@ export async function buildTournamentRoutes(app) {
     }
     const { rows } = await pool.query(
       `SELECT t.id, t.name, t.tour, t.start_date, t.end_date, t.status,
-              f.source_url, p.player_id, p.name AS player_name, p.country
+              f.source_url, f.rounds, p.player_id, p.name AS player_name, p.country
          FROM tournaments t
-         LEFT JOIN tournament_players f ON f.tournament_id = t.id
+         LEFT JOIN tournament_players f ON f.tournament_id = t.id AND f.listed
          LEFT JOIN players p ON p.player_id = f.player_id
         WHERE t.id = $1 ORDER BY p.name, p.player_id`, [id]);
     if (!rows.length) return reply.code(404).send({ error: 'tournament not found' });
@@ -41,7 +43,7 @@ export async function buildTournamentRoutes(app) {
       meta: { id: rows[0].id, name, tour, start_date, end_date, status, source_url },
       field_only: true,
       player_form: rows.filter(row => row.player_id).map(row => ({
-        player_id: row.player_id, name: row.player_name, country: row.country
+        player_id: row.player_id, name: row.player_name, country: row.country, rounds: row.rounds
       }))
     };
   });
