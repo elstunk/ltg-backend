@@ -5,6 +5,7 @@ import { createHash, randomBytes } from 'node:crypto';
 const token = () => randomBytes(32).toString('base64url');
 const hash = value => createHash('sha256').update(value).digest('hex');
 const bearer = req => hash(/^Bearer ([\w-]{43})$/i.exec(req.headers.authorization)?.[1] || '');
+const validEmail = email => email.length <= 254 && /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email);
 const unavailable = reply => reply.code(503).send({ error: 'Sign-in unavailable' });
 
 async function deliver(email, link) {
@@ -12,7 +13,12 @@ async function deliver(email, link) {
   return sendMagicLink(email, link);
 }
 
-export async function accessRoutes(app, { send = deliver, frontend = process.env.FRONTEND_URL }) {
+export async function accessRoutes(app, { send = deliver, frontend = process.env.FRONTEND_URL,
+  pilotMode = process.env.LTG_PILOT_MODE === '1', pilotEmails = process.env.LTG_PILOT_EMAILS } = {}) {
+  const invited = pilotMode ? [...new Set((pilotEmails || '').split(',').map(email => email.trim().toLowerCase()))] : null;
+  if (invited && (invited.length !== 10 || !invited.every(validEmail)))
+    throw new Error('Pilot mode requires exactly ten distinct valid email addresses');
+
   const db = app.pg.pool;
   const limits = new Map();
   app.addHook('onRequest', async (_, reply) => { reply.header('Cache-Control', 'no-store'); });
@@ -25,13 +31,15 @@ export async function accessRoutes(app, { send = deliver, frontend = process.env
     if (origin.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(origin.hostname))
       return unavailable(reply);
     const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
-    if (email.length > 254 || !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email))
+    if (!validEmail(email))
       return reply.code(400).send({ error: 'Valid email required' });
     const now = Date.now();
     for (const [ip, limit] of limits) if (limit.until <= now) limits.delete(ip);
     const bucket = limits.get(req.ip) || { count: 0, until: now + 60000 };
     limits.set(req.ip, bucket);
     if (++bucket.count > 10) return reply.code(429).send({ error: 'Try again later' });
+
+    if (invited && !invited.includes(email)) return { ok: true };
 
     const secret = token();
     const result = await db.query(`INSERT INTO ltg_links(email,digest) VALUES ($1,$2)
@@ -59,12 +67,13 @@ export async function accessRoutes(app, { send = deliver, frontend = process.env
     if (!Number.isSafeInteger(ttl) || ttl < 1 || ttl > 1440) return unavailable(reply);
     const { rows } = await db.query(`WITH consumed AS (
       UPDATE ltg_links SET used_at=now() WHERE digest=$1 AND used_at IS NULL
-        AND requested_at > now()-make_interval(mins => $3::integer) RETURNING email
+        AND requested_at > now()-make_interval(mins => $3::integer)
+        AND ($4::text[] IS NULL OR email=ANY($4)) RETURNING email
     ), account AS (
       INSERT INTO users(email) SELECT email FROM consumed
       ON CONFLICT(email) DO UPDATE SET email=excluded.email RETURNING id
     ) INSERT INTO ltg_sessions(digest,user_id,expires_at)
-      SELECT $2,id,now()+interval '7 days' FROM account RETURNING 1`, [hash(value), hash(session), ttl]);
+      SELECT $2,id,now()+interval '7 days' FROM account RETURNING 1`, [hash(value), hash(session), ttl, invited]);
     if (!rows.length) return reply.code(400).send({ error: 'Expired or used link' });
     return { ok: true, token: session };
   }
@@ -74,7 +83,8 @@ export async function accessRoutes(app, { send = deliver, frontend = process.env
   async function account(req) {
     const { rows } = await db.query(`SELECT u.id,u.email FROM ltg_sessions s JOIN users u ON u.id=s.user_id
       WHERE s.digest=$1 AND s.revoked_at IS NULL AND s.expires_at>now()`, [bearer(req)]);
-    return rows[0];
+    const user = rows[0];
+    if (user && (!invited || invited.includes(user.email))) return user;
   }
   app.get('/me', async (req, reply) => {
     const user = await account(req);
