@@ -24,7 +24,7 @@ export async function buildTournamentRoutes(app) {
     }
   });
 
-  // Historical fields have no fantasy tiers or player-form statistics.
+  // Imported fields remain read-only until every listed player has a supplied tier.
   app.get('/tournament/:id/research', async (req, reply) => {
     const { id } = req.params;
     if (!/^[1-9]\d{0,9}$/.test(id) || Number(id) > 2147483647) {
@@ -32,7 +32,7 @@ export async function buildTournamentRoutes(app) {
     }
     const { rows } = await pool.query(
       `SELECT t.id, t.name, t.tour, t.start_date, t.end_date, t.status,
-              f.source_url, f.rounds, p.player_id, p.name AS player_name, p.country
+              f.source_url, f.rounds, f.tier, p.player_id, p.name AS player_name, p.country
          FROM tournaments t
          LEFT JOIN tournament_players f ON f.tournament_id = t.id AND f.listed
          LEFT JOIN players p ON p.player_id = f.player_id
@@ -41,9 +41,10 @@ export async function buildTournamentRoutes(app) {
     const { name, tour, start_date, end_date, status, source_url } = rows[0];
     return {
       meta: { id: rows[0].id, name, tour, start_date, end_date, status, source_url },
-      field_only: true,
+      field_only: !rows.every(row => row.tier?.trim()),
+      submission_enabled: false,
       player_form: rows.filter(row => row.player_id).map(row => ({
-        player_id: row.player_id, name: row.player_name, country: row.country, rounds: row.rounds
+        player_id: row.player_id, name: row.player_name, country: row.country, rounds: row.rounds, tier: row.tier
       }))
     };
   });
@@ -51,6 +52,8 @@ export async function buildTournamentRoutes(app) {
   // One tournament by id
   app.get('/tournaments/:id', async (req, reply) => {
     const { id } = req.params;
+    if (!/^[1-9]\d{0,9}$/.test(id) || Number(id) > 2147483647)
+      return reply.code(404).send({ error: 'tournament not found' });
     try {
       const { rows } = await pool.query('select * from tournaments where id = $1', [id]);
       if (rows.length === 0) {

@@ -1,3 +1,4 @@
+import { accessRoutes } from './src/routes/access.js';
 // server.js
 import Fastify from 'fastify';
 import cors from '@fastify/cors';
@@ -14,13 +15,23 @@ import * as leaderboardMod from './src/routes/leaderboard.js';
 dotenv.config();
 
 const app = Fastify({
+  disableRequestLogging: true,
   logger: {
+    serializers: {
+      req: req => ({ method: req.method, path: req.url.split('?')[0] }),
+      err: err => ({ name: err.name, code: err.code })
+    },
     level: process.env.LOG_LEVEL || 'info',
     transport: process.env.NODE_ENV === 'production' ? undefined : { target: 'pino-pretty' },
   },
 });
 
 const pool = await database();
+app.setErrorHandler((error, req, reply) => {
+  const status = error.statusCode >= 400 && error.statusCode < 500 ? error.statusCode : 500;
+  req.log.error({ err: error }, "Request failed");
+  reply.code(status).send({ error: status === 500 ? "Service unavailable" : "Invalid request" });
+});
 app.decorate('pg', { pool });
 
 // Log each route
@@ -35,6 +46,7 @@ await app.register(swaggerUi, { routePrefix: '/docs' });
 app.get('/api/health', async () => ({ ok: true }));
 
 // Routes
+await app.register(accessRoutes, { prefix: '/api' });
 await app.register(buildPlayerRoutes, { prefix: '/api' });
 await app.register(buildTournamentRoutes, { prefix: '/api' });
 

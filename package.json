@@ -13,7 +13,7 @@
     "migrate": "node scripts/migrate-db.js",
     "migrate:new": "node scripts/new-migration.js",
     "db:setup": "npm run migrate && npm run seed",
-    "test": "vitest run"
+    "test": "node --test tests/*.test.js"
   },
   "dependencies": {
     "@fastify/cors": "^11.1.0",
