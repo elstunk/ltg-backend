@@ -7,11 +7,12 @@ const draft = await readFile(new URL('../SCHEDULE-2027.md', import.meta.url), 'u
 const segments = draft.split(/^## Segment \d+$/m).slice(1);
 assert.equal(segments.length, 3);
 const rows = segments.flatMap((section, index) => {
-  const events = section.split('\n').filter(line => line.startsWith('| 2027-')).map(line => {
+  const events = section.split(/^## /m, 1)[0].split('\n').filter(line => line.startsWith('| 2027-')).map(line => {
     const [, date, name, espn_id] = line.split('|').map(value => value.trim());
     return { date, name, espn_id };
   });
-  assert(events.length >= 7 && events.length <= 10, 'Check segment ' + (index+1));
+  const maximum = index === 2 ? 11 : 10; // The owner kept the August 5 event in the 2027 draft.
+  assert(events.length >= 7 && events.length <= maximum, 'Check segment ' + (index+1));
   console.log('Segment', index+1, events.length, 'events');
   return events;
 });

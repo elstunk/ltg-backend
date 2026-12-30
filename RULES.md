@@ -88,6 +88,7 @@ used to decide a tournament winner.
 
 ### 2027 proposal only
 
-See [the 30-event draft](SCHEDULE-2027.md). The annual calendar is unpublished.
-The extra bye, alternate-field selections and segment boundaries await approval.
+See [the 31-event draft](SCHEDULE-2027.md). KY confirmed keeping GO by Raymond
+James and allowing uneven segments in this proposal. The alternate-field
+selections and segment boundaries still await approval.
 Research calendar inclusion does not enroll an event in LTG.
