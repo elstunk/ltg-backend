@@ -99,3 +99,36 @@ References: [Render Free services](https://render.com/docs/free),
 [Resend quotas](https://resend.com/docs/knowledge-base/account-quotas-and-limits),
 [Sportradar Golf API](https://developer.sportradar.com/golf/reference/golf-overview),
 [Data Golf pricing](https://datagolf.com/subscribe).
+
+## Manual intake for the first tournament
+
+Copy [the empty intake file](fixtures/pilot/intake.example.json) to a local
+file outside Git. Enter the event name, provider or official source reference
+in `event.source`, and the earliest zoned first-round tee time in
+`event.opens`. Each golfer entry has `id`, `name`, decimal `winOdds` and
+zoned `teeTime`. Enter a single complete market before freezing tiers.
+
+Add each completed regulation round in order. A round has a `source`, a
+`strokes` list of `{id, strokes}`, and an optional `status` list of
+`{id, kind, source, confirmedAt}`. Enter `cut` or `withdrawn` only when
+confirmed. Use the full field's completed rounds so the low is correct.
+Keep additional tee time sheets by round with IDs and zoned tee times for
+the operator to use when advancing. Each final finish has `id`, `place`
+and `source`. Use the official place after any playoff. Exclude playoff
+strokes from regulation rounds.
+
+Run `node scripts/check-pilot-input.js path/to/pilot.json` to check formatting,
+tier counts and supplied round lows. This command has no database connection.
+The operator and verifier confirm completeness and use the existing private
+field and scoring helpers on staging for the one selected event.
+
+Resend accepted the project sender and marked a message to its synthetic
+delivery-test address as delivered. A staging application key and test from
+the hosted app still need verification.
+
+Data Golf's $30 monthly Scratch Plus plan includes API access to current
+endpoints, odds screens and its own predictions and live model. Its field
+updates API covers upcoming tee times and withdrawals. The monthly plan
+excludes historical archive API endpoints. The $270 annual Scratch Plus
+plan adds those archives. Confirm final cut timing, score corrections and
+permission for private league use before paying.
