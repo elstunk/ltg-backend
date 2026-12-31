@@ -48,3 +48,54 @@ database. The pilot test creates ten competing entries in a rolled-back
 transaction and uses an injected sender. It checks that an excluded address
 gets no message and that all ten managers reach the final board. The frontend
 mobile tournament test separately checks the alert, swap and lock flow.
+
+## Staging package
+
+The isolated Neon Free project is named **LumberTier Golf Pilot Staging**.
+Its database is `ltg_pilot`. The schema is migrated and the schedule is empty.
+Build the frontend from its tested draft commit with `VITE_API_URL=/ npm run
+build`. Use `node scripts/pilot-server.js` on a dedicated staging service.
+The server serves the frontend and API together, and checks the database
+name and schema. The staging code protects the pages, assets and API.
+Manager sign-in and enrollment still require the separate ten-address list.
+
+Staging backend settings are `LTG_PILOT_MODE=1`, `LTG_PILOT_DIST` pointing
+to the Vite dist directory, `FRONTEND_URL` set to the staging HTTPS origin,
+and the private `DATABASE_URL`, `LTG_PILOT_EMAILS` and `LTG_PILOT_PASSCODE`.
+Generate a random access code of at least 32 characters and share it privately
+with the pilot group. Configure `/pilot/health` as the hosting health check.
+Keep automatic deployments off. Leave the existing production service as is.
+Render Free web services share workspace allowances. Verify available
+bandwidth, build minutes and instance hours before provisioning. A free
+service can sleep between visits, so test the cold-start experience.
+
+## Email and golf data costs
+
+- Resend Free supports 100 email recipients per day and 3,000 per month.
+  The existing `lumbertiergolf.com` sender domain is verified. For staging,
+  install a domain-scoped sending key in `RESEND_API_KEY` and use a sender
+  on that domain in `RESEND_FROM`. Keep withdrawal email disabled until
+  the owner approves it. Verify sign-in delivery with an approved test
+  recipient before inviting the ten managers.
+- Cheapest data path for one event is an operator-assisted pilot using a
+  permitted source. Obtain one complete pre-event outright market and verified
+  tee times, then manually confirm cuts, withdrawals and official finishes
+  throughout the event. Enter the full-field completed round scores. Keep a
+  timestamped record of the source and changes. This takes operator time and
+  source permission, and can avoid a recurring API charge.
+- For automation, ask Sportradar about a one-event evaluation that permits
+  sharing scores with the pilot group. Its Golf API documents live scores and
+  tee times. Confirm cut and withdrawal fields and obtain a separate outright
+  odds source if needed. Data Golf lists Scratch Plus at $30 per month and
+  documents API access, live data and odds tools. Confirm the required live
+  fields and private-league usage terms before subscribing.
+- The public ESPN endpoint was suitable for local research and historical
+  replay. Its public availability does not establish permission for a hosted
+  feed. Its importer also lacks the complete odds and verified status inputs
+  required for contest operation.
+
+References: [Render Free services](https://render.com/docs/free),
+[Neon plans](https://neon.com/docs/introduction/plans),
+[Resend quotas](https://resend.com/docs/knowledge-base/account-quotas-and-limits),
+[Sportradar Golf API](https://developer.sportradar.com/golf/reference/golf-overview),
+[Data Golf pricing](https://datagolf.com/subscribe).
