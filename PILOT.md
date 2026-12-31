@@ -140,3 +140,18 @@ The published [Data Golf terms](https://datagolf.com/terms-and-conditions)
 describe website and API access as personal and non-commercial and prohibit
 redistributing or transferring content. Get written permission covering
 the private league's intended use before buying or connecting the feed.
+
+## Hosted staging
+
+[Private staging](https://ltg-pilot-staging.onrender.com) is on a dedicated
+Render Free web service with automatic deploys off. The health route passed
+over HTTPS. The site gate and anonymous season API returned 401, and the
+gate rejected an incorrect code. The connected Neon staging database still
+has zero scheduled events and zero teams. The 2027 season remains a draft.
+
+The service has a staging-only Resend key and a verified sender domain.
+The ten allowlist slots are reserved addresses until the actual roster is
+entered privately in Render. An app-to-inbox test is pending with an invited
+tester. The access code is stored in the staging service's environment as
+`LTG_PILOT_PASSCODE`. Keep it out of Git and share it through a private
+channel. [Render service settings](https://dashboard.render.com/web/srv-dcqq6bflk1mc73c1e43g)
