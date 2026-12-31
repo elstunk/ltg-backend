@@ -53,20 +53,23 @@ mobile tournament test separately checks the alert, swap and lock flow.
 
 The isolated Neon Free project is named **LumberTier Golf Pilot Staging**.
 Its database is `ltg_pilot`. The schema is migrated and the schedule is empty.
-Build the frontend from its tested draft commit with `VITE_API_URL=/ npm run
-build`. Use `node scripts/pilot-server.js` on a dedicated staging service.
+On a dedicated Render Free web service use Node 22, the backend draft
+branch, build command `bash scripts/build-pilot.sh`, and start command
+`node scripts/pilot-server.js`. The build compiles the pinned frontend
+commit with a same-origin API and puts the result in `.pilot-dist`.
 The server serves the frontend and API together, and checks the database
 name and schema. The staging code protects the pages, assets and API.
 Manager sign-in and enrollment still require the separate ten-address list.
 
 Staging backend settings are `LTG_PILOT_MODE=1`, `LTG_PILOT_DIST` pointing
-to the Vite dist directory, `FRONTEND_URL` set to the staging HTTPS origin,
+to `.pilot-dist`, `FRONTEND_URL` set to the staging HTTPS origin,
 and the private `DATABASE_URL`, `LTG_PILOT_EMAILS` and `LTG_PILOT_PASSCODE`.
 Generate a random access code of at least 32 characters and share it privately
 with the pilot group. Configure `/pilot/health` as the hosting health check.
 Keep automatic deployments off. Leave the existing production service as is.
 Render Free web services share workspace allowances. Verify available
-bandwidth, build minutes and instance hours before provisioning. A free
+bandwidth, build minutes and instance hours in Render Billing → Included Usage
+before provisioning. A free
 service can sleep between visits, so test the cold-start experience.
 
 ## Email and golf data costs
@@ -132,3 +135,8 @@ updates API covers upcoming tee times and withdrawals. The monthly plan
 excludes historical archive API endpoints. The $270 annual Scratch Plus
 plan adds those archives. Confirm final cut timing, score corrections and
 permission for private league use before paying.
+
+The published [Data Golf terms](https://datagolf.com/terms-and-conditions)
+describe website and API access as personal and non-commercial and prohibit
+redistributing or transferring content. Get written permission covering
+the private league's intended use before buying or connecting the feed.
