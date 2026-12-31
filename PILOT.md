@@ -6,11 +6,13 @@ uses a made-up event and fake email.
 
 ## Before opening access
 
-- Confirm the old Render database credential has been revoked or that the
-  database was retired. The prior URL was committed to the public backend
-  repository. The connected Render workspace has no matching resource.
-  Remove any remaining tracked credential file from the default branch and
-  store replacement credentials through the hosting provider's secret settings.
+- Treat the old Render credential as exposed. Render reported suspension
+  in November 2025 and a 14-day grace period. The exact resource is now
+  absent from the connected workspace. Those checks support retirement,
+  but final deletion has not been confirmed. Keep that database and its
+  credentials out of staging. If the resource is found in another workspace,
+  revoke the old credential through Render. Track default-branch cleanup
+  in [the security-only PR](https://github.com/elstunk/ltg-backend/pull/3).
 - Use an isolated staging frontend, backend and PostgreSQL database. Apply the
   migrations in order and verify the backend reads the staging schema. Keep
   previews and API access restricted to the pilot group at the hosting layer.
