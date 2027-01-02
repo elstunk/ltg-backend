@@ -3,6 +3,7 @@ import { standings } from '../lib/season.js';
 import { cents, linkArchiveTeams, prepareArchive } from '../lib/league-archive.js';
 import { registerPractice } from './practice.js';
 import { registerCup } from './league-cup.js';
+import { registerRoundCalls } from './round-calls.js';
 import { rankTournamentResults, scoreTeamGolfers } from '../lib/scoring.js';
 
 const messageKey = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i;
@@ -65,6 +66,7 @@ export function registerLeagues(app, account, oneDrive = null) {
 
   registerPractice(app,membership);
   registerCup(app,membership,commissionerFor);
+  registerRoundCalls(app,membership);
 
   if (oneDrive) {
     const path = '/leagues/:leagueId/onedrive';
@@ -107,17 +109,31 @@ export function registerLeagues(app, account, oneDrive = null) {
   });
 
   const messagesPath = '/leagues/:leagueId/messages';
+  async function messageScope(req,reply,league) {
+    const {event,round} = req.query;
+    if (event === undefined && round === undefined) return {event:null,round:null};
+    if (!id(event) || !/^[1-4]$/.test(round)) return void bad(reply,'Choose a tournament round');
+    const {rowCount} = await db.query(`SELECT 1 FROM ltg_league_events e JOIN ltg_fields f USING(tournament_id)
+      WHERE e.league_id=$1 AND e.tournament_id=$2 AND e.enabled AND f.round_no>=$3
+        AND f.starts_at<=clock_timestamp()`,[league.id,event,round]);
+    if (!rowCount) return void unavailable(reply);
+    return {event,round};
+  }
+
   app.get(messagesPath, async (req,reply) => {
     const league = await membership(req,reply);
     if (!league) return reply;
     const before = req.query?.before;
     if (before !== undefined && !id(before)) return bad(reply,'Invalid page cursor');
+    const scope = await messageScope(req,reply,league);
+    if (!scope) return reply;
     reply.header('Cache-Control','private, no-store');
     const {rows} = await db.query(`SELECT p.id,p.body,p.created_at AS "createdAt",
         m.id AS "teamId",m.team_name AS "teamName"
       FROM ltg_league_messages p JOIN ltg_league_members m ON m.id=p.member_id
       WHERE m.league_id=$1 AND ($2::integer IS NULL OR p.id<$2)
-      ORDER BY p.id DESC LIMIT 21`, [league.id,before ?? null]);
+        AND p.tournament_id IS NOT DISTINCT FROM $3::integer AND p.round_no IS NOT DISTINCT FROM $4::integer
+      ORDER BY p.id DESC LIMIT 21`, [league.id,before ?? null,scope.event,scope.round]);
     return {posts:rows.slice(0,20),before:rows.length > 20 ? rows[19].id : null};
   });
 
@@ -128,10 +144,15 @@ export function registerLeagues(app, account, oneDrive = null) {
     const key = req.body?.key;
     if (!canName(body,1000) || body.includes('\0')) return bad(reply,'Enter a message up to 1,000 characters');
     if (typeof key !== 'string' || !messageKey.test(key)) return bad(reply,'Invalid message key');
+    const scope = await messageScope(req,reply,league);
+    if (!scope) return reply;
     reply.header('Cache-Control','private, no-store');
-    const {rows:[post]} = await db.query(`INSERT INTO ltg_league_messages(member_id,request_id,body)
-      VALUES ($1,$2,$3) ON CONFLICT (member_id,request_id) DO UPDATE SET request_id=excluded.request_id
-      RETURNING id,body,created_at AS "createdAt"`, [league.team_id,key,body]);
+    const {rows:[post]} = await db.query(`INSERT INTO ltg_league_messages(member_id,request_id,body,tournament_id,round_no)
+      VALUES ($1,$2,$3,$4,$5) ON CONFLICT (member_id,request_id) DO UPDATE SET request_id=excluded.request_id
+      WHERE ltg_league_messages.tournament_id IS NOT DISTINCT FROM excluded.tournament_id
+        AND ltg_league_messages.round_no IS NOT DISTINCT FROM excluded.round_no
+      RETURNING id,body,created_at AS "createdAt"`, [league.team_id,key,body,scope.event,scope.round]);
+    if (!post) return reply.code(409).send({error:'Message belongs to a different thread'});
     return reply.code(201).send({...post,teamId:league.team_id,teamName:league.team_name});
   });
 
@@ -140,7 +161,7 @@ export function registerLeagues(app, account, oneDrive = null) {
     if (!league) return reply;
     if (!id(req.params.eventId)) return unavailable(reply);
     reply.header('Cache-Control','private, no-store');
-    const {rows:[event]} = await db.query(`SELECT t.id,t.name,f.round_no,r.regulation,r.finishes,
+    const {rows:[event]} = await db.query(`SELECT t.id,t.name,f.round_no,r.regulation,r.finishes,r.updated_at,
         COALESCE(f.starts_at<=clock_timestamp(),false) AS revealed
       FROM ltg_league_events e JOIN tournaments t ON t.id=e.tournament_id
       LEFT JOIN ltg_fields f ON f.tournament_id=t.id LEFT JOIN ltg_results r ON r.tournament_id=t.id
@@ -186,7 +207,7 @@ export function registerLeagues(app, account, oneDrive = null) {
         })};
     });
     const own = rows.find(row => row.id === league.team_id);
-    return {...summary,teams, ...(own && summary.final ?
+    return {...summary,teams, scoresUpdatedAt:event.updated_at, ...(own && summary.final ?
       { openingRoundBench:openingRoundBenchReport(own,event.regulation) } : {})};
   });
 

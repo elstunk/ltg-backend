@@ -1,0 +1,86 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import Fastify from 'fastify';
+import pg from 'pg';
+import { registerLeagues } from '../src/routes/leagues.js';
+import { publish } from '../src/lib/field.js';
+import { publishResults } from '../src/lib/scoring.js';
+
+test('round calls keep votes private until first tee, settle strokes and isolate round posts', {
+  skip:!process.env.TEST_DATABASE_URL
+}, async () => {
+  const db = new pg.Client({connectionString:process.env.TEST_DATABASE_URL});
+  const app = Fastify();
+  await db.connect();
+  try {
+    await db.query('BEGIN');
+    const {rows:users} = await db.query(`INSERT INTO users(email)
+      VALUES ('call-owner@example.invalid'),('call-member@example.invalid'),('call-outsider@example.invalid') RETURNING id`);
+    app.decorate('pg',{pool:db});
+    registerLeagues(app,req => users[Number(req.headers['x-call-user'] ?? -1)]);
+    const request = (method,url,user,payload) => app.inject({method,url,payload,
+      headers:user == null ? {} : {'x-call-user':String(user)}});
+    const created = await request('POST','/leagues',0,{name:'Round League',teamName:'The Oaks'});
+    const league = created.json().id;
+    const base = '/leagues/'+league;
+    await db.query('INSERT INTO ltg_league_members(league_id,user_id,team_name) VALUES($1,$2,$3)',
+      [league,users[1].id,'Fairway Crew']);
+    const {rows:[event]} = await db.query("INSERT INTO tournaments(name,status) VALUES('Call Open','upcoming') RETURNING id");
+    const golfers = Array.from({length:8},(_,i) => 'call-golfer-'+i);
+    for (const golfer of golfers) await db.query('INSERT INTO players(player_id,name) VALUES($1,$1)',[golfer]);
+    await db.query(`INSERT INTO tournament_players(tournament_id,player_id,source_url)
+      SELECT $1,p,'fixture' FROM unnest($2::text[]) p`,[event.id,golfers]);
+    await publish(db,event.id,golfers.map((player_id,i) => ({player_id,decimal:i+2})),
+      Object.fromEntries(golfers.map(id => [id,'2094-06-02T12:00:00Z'])));
+    await db.query('INSERT INTO ltg_schedule VALUES($1,2094,1,1)',[event.id]);
+    await db.query('INSERT INTO ltg_league_events(league_id,tournament_id) VALUES($1,$2)',[league,event.id]);
+    const call = base+'/tournaments/'+event.id+'/rounds/1/call';
+    const general = base+'/messages';
+    const thread = general+'?event='+event.id+'&round=1';
+    assert.equal((await request('GET',call,2)).statusCode,404);
+    assert.equal((await request('GET',thread,0)).statusCode,404);
+    const preview = (await request('GET',call,0)).json().call;
+    const pair = golfers.slice(0,2);
+    assert(preview.open);
+    assert.deepEqual(preview.golfers.map(g => g.id),pair);
+    assert.equal((await request('PUT',call,0,{pair:pair.slice().reverse(),player:pair[0]})).statusCode,409);
+    assert.equal((await request('PUT',call,0,{pair,player:pair[0]})).statusCode,200);
+    assert.equal((await request('PUT',call,1,{pair,player:pair[1]})).statusCode,200);
+    for (const user of [0,1]) {
+      const pending = (await request('GET',call,user)).json().call;
+      assert.equal(pending.pick,pair[user]);
+      assert.deepEqual(pending.golfers.map(g => g.votes),[null,null]);
+      assert.deepEqual(pending.tally,[]);
+    }
+
+    const before = new Date(Date.now()-3600000).toISOString();
+    await db.query('UPDATE ltg_fields SET starts_at=$2,tee_times=$3 WHERE tournament_id=$1',
+      [event.id,before,JSON.stringify(Object.fromEntries(golfers.map(id => [id,before])))]);
+    const locked = (await request('GET',call,0)).json().call;
+    assert.equal(locked.open,false);
+    assert.deepEqual(locked.golfers.map(g => g.votes),[1,1]);
+    assert.equal((await request('PUT',call,0,{pair,player:pair[1]})).statusCode,409);
+    assert.equal((await request('GET',thread,2)).statusCode,404);
+    const post = {key:'6ae39727-4496-493b-b697-d657020bd091',body:'Calling it now.'};
+    const sent = await request('POST',thread,0,post);
+    assert.equal(sent.statusCode,201);
+    assert.equal((await request('POST',thread,0,post)).json().id,sent.json().id);
+    assert.equal((await request('POST',general,0,post)).statusCode,409);
+    assert.deepEqual((await request('GET',general,1)).json().posts,[]);
+    assert.equal((await request('GET',thread,1)).json().posts[0].body,post.body);
+
+    await publishResults(db,event.id,[{[pair[0]]:68,[pair[1]]:70}]);
+    const scored = (await request('GET',call,0)).json().call;
+    assert.equal(scored.winner,pair[0]);
+    assert.deepEqual(scored.golfers.map(g => g.strokes),[68,70]);
+    assert.deepEqual(scored.tally.map(team => [team.correct,team.decided]),[[1,1],[0,1]]);
+    await publishResults(db,event.id,[{[pair[0]]:68,[pair[1]]:68}]);
+    const tied = (await request('GET',call,0)).json().call;
+    assert.equal(tied.result,'tie');
+    assert.deepEqual(tied.tally,[]);
+  } finally {
+    await app.close();
+    await db.query('ROLLBACK');
+    await db.end();
+  }
+});
