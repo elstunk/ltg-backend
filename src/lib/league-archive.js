@@ -31,8 +31,16 @@ export function prepareArchive(body, members) {
       if (value !== null && !valid(value)) return null;
       career[key] = value;
     }
+    if (row.powerRating != null && !decimal(row.powerRating)) return null;
+    if (row.powerRating != null) career.powerRating = row.powerRating;
     teams.push(career);
   }
+  const powerRanking = body.powerRanking;
+  if (powerRanking != null && (!date(powerRanking.asOf) || !count(powerRanking.lookbackMonths) ||
+    powerRanking.lookbackMonths === 0 || !count(powerRanking.halfLifeMonths) ||
+    !decimal(powerRanking.payoutInfluence) || powerRanking.payoutInfluence > 1 ||
+    !cents(powerRanking.payoutBenchmarkCents) || powerRanking.payoutBenchmarkCents === 0 ||
+    !decimal(powerRanking.stabilizer))) return null;
   const salmonHallOfFame = [];
   for (const row of body.salmonHallOfFame) {
     if (!text(row?.manager) || !['Record','Complete','ACTIVE'].includes(row.status) || !count(row.tournaments)) return null;
@@ -76,7 +84,13 @@ export function prepareArchive(body, members) {
       ...(row.season === undefined ? {} : {season:row.season}), ...(row.shared ? {shared:true} : {}) });
   }
   results.sort((a,b) => a.date.localeCompare(b.date));
-  return { snapshotDate, teams:linkArchiveTeams(teams,members), salmonHallOfFame, draftValues, awards, results };
+  return { snapshotDate, teams:linkArchiveTeams(teams,members), salmonHallOfFame, draftValues, awards, results,
+    ...(powerRanking == null ? {} : {powerRanking:{
+      asOf:powerRanking.asOf, lookbackMonths:powerRanking.lookbackMonths, halfLifeMonths:powerRanking.halfLifeMonths,
+      payoutInfluence:powerRanking.payoutInfluence, payoutBenchmarkCents:powerRanking.payoutBenchmarkCents,
+      stabilizer:powerRanking.stabilizer
+    }})
+  };
 }
 
 // Exact names can resolve records for managers who joined after the import.

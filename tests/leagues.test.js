@@ -145,7 +145,7 @@ test('league creation, private invitations, tournament selection and team golfer
     assert.equal(resumed.headers['cache-control'],'private, no-store');
     assert.equal(resumed.json().played,1);
     const career = {manager:'Manager',team:'The Pines',active:true,tournaments:70,tournamentWins:12.5,
-      turkey:1,carp:0,finalGroup:11.25,phone:'ignored'};
+      turkey:1,carp:0,finalGroup:11.25,powerRating:142.5,phone:'ignored'};
     const unjoined = {manager:'Future Manager',team:'Future Club',active:true,tournaments:70};
     const archivedEvent = {name:'Historic Open',winner:'Manager',date:'2026-04-12',payoutCents:12300,
       kind:'event',segment:2,major:true};
@@ -154,6 +154,8 @@ test('league creation, private invitations, tournament selection and team golfer
     const sharedWinner = {...sharedEvent,winner:'Another Manager'};
     const archive = {snapshotDate:'2026-12-30',teams:[career,unjoined],results:[archivedEvent,sharedEvent,sharedWinner],
       salmonHallOfFame:[{manager:'Manager',status:'Record',tournaments:20}],
+      powerRanking:{asOf:'2026-04-12',lookbackMonths:24,halfLifeMonths:12,payoutInfluence:0.5,
+        payoutBenchmarkCents:5000,stabilizer:8},
       draftValues:[{espnId:'123',name:'League Open',segment:1,valueCents:1000,sourceEvent:'Prior Open',sourceCents:1000}]};
     assert.equal((await request('PUT',path+'/history',1,archive)).statusCode,403);
     assert.equal((await request('PUT',path+'/history',0,{...archive,teams:[{...career,memberId:99999}]})).statusCode,400);
@@ -163,6 +165,8 @@ test('league creation, private invitations, tournament selection and team golfer
     assert.equal(record.headers['cache-control'],'private, no-store');
     assert.equal(record.json().archive.teams[0].memberId,joined.json().id);
     assert.equal(record.json().archive.teams[0].tournamentWins,12.5);
+    assert.equal(record.json().archive.teams[0].powerRating,142.5);
+    assert.deepEqual(record.json().archive.powerRanking,archive.powerRanking);
     assert.equal('phone' in record.json().archive.teams[0],false);
     assert.deepEqual(record.json().archive.results,[sharedEvent,sharedWinner,archivedEvent]);
     assert.equal((await request('PATCH',path+'/finance',0,{buyInCents:25000})).statusCode,200);

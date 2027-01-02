@@ -18,14 +18,26 @@ Tournament Wins, Segment Wins and Majors sum their respective Career Record
 columns by manager. Win % divides Tournament Wins by Tournaments. Final Group
 weights tournament wins at 1.5, segment wins at 3, majors at 3.25 and turkeys at
 4.5, subtracts one eighth of the win drought, then divides by Tournaments and
-multiplies by 100. Turkey, Active, Carp and the Hall of Fame are maintained by
-hand. Two Final Group cells currently report `#VALUE!` because the drought is
-entered as a dash.
+multiplies by 100. This is the prior Final Group calculation preserved in the
+workbook's Power Ranking sheet.
 
 For a calculated **Last Tourney Win**, find the manager's latest date with a
 positive Tournament Value, then sum Tournament Value on dates after it. This
 counts two half-credit rows as one tournament and leaves the drought blank for
 a manager without a credited win.
+
+The workbook now calculates Turkey, Carp, the Salmon Hall of Fame and the
+power rating. Add a finalized result to the Career Record table. Preserve the
+published Salmon baseline and let the live formulas track current droughts and
+streaks closed after the baseline. A shared tournament contributes one event
+when both credited winners are recorded.
+
+The power rating defaults to 24 months, a 12-month recency half-life, a $50
+payout benchmark and an eight-tournament stabilizer. Payouts use a capped
+square-root adjustment with half weight. A rating of 100 represents the
+equal-share win rate for the active league. Read manager results and the
+settings from the live workbook when refreshing the private archive. Keep
+member links and commissioner finance settings with the league.
 
 ## Before opening access
 

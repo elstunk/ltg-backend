@@ -155,7 +155,8 @@ export function registerLeagues(app, account) {
     if (!archive) return { archive:null };
     const teams = linkArchiveTeams(archive.teams, await memberTeams(league.id));
     return { archive:{ snapshotDate:archive.snapshotDate, teams,
-      salmonHallOfFame:archive.salmonHallOfFame, results:archive.results ?? [] } };
+      salmonHallOfFame:archive.salmonHallOfFame, results:archive.results ?? [],
+      ...(archive.powerRanking ? {powerRanking:archive.powerRanking} : {}) } };
   });
 
   app.put('/leagues/:leagueId/history', {bodyLimit:128 * 1024}, async (req, reply) => {
