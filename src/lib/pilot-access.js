@@ -20,7 +20,7 @@ export function pilotSession(origin) {
   };
 }
 
-export function installPilotGate(app, pool, session, origin, invited) {
+export function installPilotGate(app, pool, session, origin, invited, isScheduledRequest = () => false) {
   app.decorateRequest('pilotAccount', null);
   app.addHook('onRequest', async (req, reply) => {
     reply.header('Cache-Control', 'no-store').header('Referrer-Policy', 'no-referrer')
@@ -32,6 +32,7 @@ export function installPilotGate(app, pool, session, origin, invited) {
     if (get && (path === '/pilot/health' || path === '/auth/login' || path === '/auth/verify' ||
         /^\/assets\/[\w.-]+\.(js|css)$/.test(path))) return;
     if (req.method === 'POST' && ['/api/auth/request-link', '/api/auth/verify-link'].includes(path)) return;
+    if (isScheduledRequest(req)) return;
 
     const token = session.read(req);
     if (token) {

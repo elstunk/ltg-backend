@@ -23,7 +23,7 @@ export function pilotInviteList(pilotEmails) {
 
 export async function accessRoutes(app, { send = deliver, frontend = process.env.FRONTEND_URL,
   pilotMode = process.env.LTG_PILOT_MODE === '1', pilotEmails = process.env.LTG_PILOT_EMAILS,
-  pilotSession = null } = {}) {
+  pilotSession = null, oneDrive = null } = {}) {
   const invited = pilotMode ? pilotInviteList(pilotEmails) : null;
 
   const db = app.pg.pool;
@@ -111,5 +111,5 @@ export async function accessRoutes(app, { send = deliver, frontend = process.env
 
   registerTeams(app, account);
   registerSeasons(app, account);
-  registerLeagues(app, account);
+  registerLeagues(app, account, pilotSession ? oneDrive : null);
 }

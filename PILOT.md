@@ -39,6 +39,35 @@ equal-share win rate for the active league. Read manager results and the
 settings from the live workbook when refreshing the private archive. Keep
 member links and commissioner finance settings with the league.
 
+### Personal OneDrive sync
+
+Apply `20270113_onedrive_sync.sql` to the isolated pilot database before
+enabling the connection. In Microsoft Entra, register a web app that supports
+personal Microsoft accounts. Add this exact web redirect URI.
+
+```
+https://ltg-pilot-staging.onrender.com/api/leagues/1/onedrive/callback
+```
+
+Add the delegated Microsoft Graph permission `Files.Read`. The sign-in also
+requests `offline_access` for refresh tokens. Put the client ID and client
+secret value in the private staging service as `LTG_ONEDRIVE_CLIENT_ID` and
+`LTG_ONEDRIVE_CLIENT_SECRET`. Set `LTG_ONEDRIVE_LEAGUE_ID=1`, set
+`LTG_ONEDRIVE_WORKBOOK_PATH` to the exact path relative to the personal
+OneDrive root, and generate a stable 32-byte base64 key for
+`LTG_ONEDRIVE_TOKEN_KEY`. Keep that key across deploys. The commissioner
+then connects the owning Microsoft account from League settings.
+
+League stats and team pages check for changed workbook versions when opened.
+For updates while the service is idle, configure a scheduler to send a
+`POST /pilot/onedrive/refresh` request with
+`Authorization: Bearer <LTG_ONEDRIVE_SYNC_KEY>`. Set a separate random key
+for that endpoint. This request returns no workbook or league data. The
+application checks at most once per five minutes in the background and keeps
+the last complete snapshot if a download fails or a workbook save is in
+progress. Verify the last successful sync in Commissioner settings. To roll
+back, remove the OneDrive client ID from staging and redeploy.
+
 ## Before opening access
 
 - Treat the old Render credential as exposed. Render reported suspension

@@ -23,7 +23,7 @@ const unavailable = reply => reply.code(404).send({error:'League or team unavail
 const bad = (reply, error) => reply.code(400).send({error});
 const teamConflict = reply => reply.code(409).send({error:'Choose a different team name'});
 
-export function registerLeagues(app, account) {
+export function registerLeagues(app, account, oneDrive = null) {
   const db = app.pg.pool;
   async function userFor(req, reply) {
     const user = await account(req);
@@ -63,6 +63,37 @@ export function registerLeagues(app, account) {
   }
 
   registerPractice(app,membership);
+
+  if (oneDrive) {
+    const path = '/leagues/:leagueId/onedrive';
+    app.post(path+'/connect', async (req,reply) => {
+      const league = await commissionerFor(req,reply);
+      if (!league) return reply;
+      if (!oneDrive.applies(league.id) || !league.has_history) return unavailable(reply);
+      return {url:await oneDrive.begin(league.user_id)};
+    });
+    app.get(path+'/callback', async (req,reply) => {
+      const league = await commissionerFor(req,reply);
+      if (!league) return reply;
+      if (!oneDrive.applies(league.id)) return unavailable(reply);
+      const settings = '/leagues/'+league.id+'/settings';
+      try {
+        if (!await oneDrive.complete(league.user_id,req.query.state,req.query.code))
+          return reply.redirect(settings+'?onedrive=failed');
+        await oneDrive.refresh(league.id);
+        return reply.redirect(settings+'?onedrive=connected');
+      } catch {
+        return reply.redirect(settings+'?onedrive=failed');
+      }
+    });
+    app.post(path+'/refresh', async (req,reply) => {
+      const league = await commissionerFor(req,reply);
+      if (!league) return reply;
+      if (!oneDrive.applies(league.id)) return unavailable(reply);
+      await oneDrive.refresh(league.id,{force:true});
+      return oneDrive.status();
+    });
+  }
 
   app.get('/leagues/:leagueId/team-logos', async (req,reply) => {
     const league = await membership(req,reply);
@@ -151,6 +182,7 @@ export function registerLeagues(app, account) {
     const league = await membership(req, reply);
     if (!league) return reply;
     reply.header('Cache-Control', 'private, no-store');
+    await oneDrive?.refresh(league.id).catch(()=>{});
     const archive = await archiveFor(league.id);
     if (!archive) return { archive:null };
     const teams = linkArchiveTeams(archive.teams, await memberTeams(league.id));
@@ -324,7 +356,8 @@ export function registerLeagues(app, account) {
       WHERE (t.status='upcoming' AND COALESCE(f.starts_at,t.start_date::timestamptz)>clock_timestamp()) OR e.enabled
       ORDER BY s.season DESC,s.segment,s.slot`, [league.id]);
     return {name:league.name, announcement:league.announcement, invitations_open:league.invitations_open, invitations, events,
-      teams:await memberTeams(league.id)};
+      teams:await memberTeams(league.id),
+      ...(oneDrive?.applies(league.id) && league.has_history ? {oneDrive:await oneDrive.status()} : {})};
   });
 
   app.patch('/leagues/:leagueId/settings', async (req, reply) => {
@@ -401,6 +434,7 @@ export function registerLeagues(app, account) {
       LEFT JOIN players captain ON captain.player_id=m.captain
       WHERE m.user_id=$1 AND m.version>0 AND f.starts_at >= $2 AND ($3::boolean OR f.starts_at<=clock_timestamp())
       ORDER BY s.season DESC,s.segment DESC,s.slot DESC`, [team.user_id,team.joined_at,own,league.id]);
+    await oneDrive?.refresh(league.id).catch(()=>{});
     const archive = league.has_history ? await archiveFor(league.id) : null;
     const career = archive && linkArchiveTeams(archive.teams, await memberTeams(league.id))
       .find(row => row.memberId === team.id);

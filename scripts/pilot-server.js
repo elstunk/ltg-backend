@@ -7,6 +7,7 @@ import { accessRoutes, pilotInviteList } from '../src/routes/access.js';
 import tournament from '../src/routes/tournament.js';
 import leaderboard from '../src/routes/leaderboard.js';
 import { golfNewsRoutes } from '../src/routes/golf-news.js';
+import { createOneDriveSync, isSyncRequest, oneDriveConfig, syncPath } from '../src/lib/onedrive-sync.js';
 
 const dist = process.env.LTG_PILOT_DIST;
 const expectedDatabase = process.env.LTG_PILOT_DATABASE || 'ltg_pilot';
@@ -24,7 +25,16 @@ const databaseName = (await pool.query('SELECT current_database() AS name')).row
 if (databaseName !== expectedDatabase || (!local && databaseName !== 'ltg_pilot'))
   throw new Error('Expected a dedicated pilot database');
 await pool.query('SELECT 1 FROM ltg_schedule LIMIT 1');
-installPilotGate(app, pool, session, origin, invited);
+const driveConfig = oneDriveConfig(process.env,origin);
+const oneDrive = createOneDriveSync(pool,driveConfig);
+installPilotGate(app, pool, session, origin, invited, req => isSyncRequest(req,driveConfig));
+if (driveConfig?.syncKey) {
+  app.post(syncPath, async (req,reply) => {
+    if (!isSyncRequest(req,driveConfig)) return reply.code(401).send({error:'Sign in required'});
+    await oneDrive.refresh(driveConfig.leagueId);
+    return reply.code(204).send();
+  });
+}
 app.get('/pilot/health', async (_, reply) => {
   try {
     await pool.query('SELECT 1 FROM ltg_schedule LIMIT 1');
@@ -35,7 +45,7 @@ app.get('/pilot/health', async (_, reply) => {
 });
 app.decorate('pg', {pool});
 app.addHook('onClose', () => pool.end());
-await app.register(accessRoutes,{prefix:'/api',pilotMode:true,pilotSession:session});
+await app.register(accessRoutes,{prefix:'/api',pilotMode:true,pilotSession:session,oneDrive});
 for (const plugin of [tournament,leaderboard,golfNewsRoutes]) await app.register(plugin,{prefix:'/api'});
 
 const index = await readFile(join(dist,'index.html'));
