@@ -192,6 +192,9 @@ test('league creation, private invitations, tournament selection and team golfer
     assert.equal(afterTee.revealed,true);
     assert.deepEqual(afterTee.teams.map(row=>row.id),[joined.json().id]);
     assert.equal(afterTee.teams[0].total,null);
+    assert.equal(afterTee.teams[0].rank,null);
+    assert.deepEqual(afterTee.teams[0].daily,[]);
+    assert.equal(afterTee.teams[0].bonus,null);
     assert(afterTee.teams[0].roster.every(row=>row.rounds.length===0));
     assert.equal(afterTee.teams[0].roster.find(row=>row.captain).starter,true);
     assert.equal((await request('PATCH',choose,0,{enabled:false})).statusCode,409);
@@ -209,6 +212,9 @@ test('league creation, private invitations, tournament selection and team golfer
     const compared = (await request('GET',comparison,0)).json();
     assert.equal(compared.final,true);
     assert.equal(compared.teams[0].total,final.points);
+    assert.equal(compared.teams[0].rank,1);
+    assert.deepEqual(compared.teams[0].daily,[17.5,20]);
+    assert.equal(compared.teams[0].bonus,35);
     assert.deepEqual(compared.teams[0].roster.find(row=>row.id==='league-0'),{
       id:'league-0',name:'league-0',tier:'A',captain:true,starter:false,points:42.5,daily:[17.5,0],bonus:25,
       rounds:[{strokes:63,started:true},{strokes:null,started:false}]

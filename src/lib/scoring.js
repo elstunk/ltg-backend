@@ -74,7 +74,10 @@ export function scoreTeamGolfers(team, regulation, finishes = null, {includeDail
 
 export function scoreTeams(teams, regulation, finishes = null) {
   const rounds = completedRounds(regulation);
-  const results = teams.map(team => scoreLineup(team, rounds, finishes).result);
+  return rankTournamentResults(teams.map(team => scoreLineup(team, rounds, finishes).result));
+}
+
+export function rankTournamentResults(results) {
   const compare = (a,b) => b.total - a.total || b.captain_points - a.captain_points;
   results.sort(compare);
   for (const [i, row] of results.entries()) {

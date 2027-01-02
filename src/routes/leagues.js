@@ -2,7 +2,7 @@ import { leagueTeamHistory } from '../lib/league-stats.js';
 import { standings } from '../lib/season.js';
 import { cents, linkArchiveTeams, prepareArchive } from '../lib/league-archive.js';
 import { registerPractice } from './practice.js';
-import { scoreTeamGolfers } from '../lib/scoring.js';
+import { rankTournamentResults, scoreTeamGolfers } from '../lib/scoring.js';
 
 const id = value => /^[1-9]\d{0,9}$/.test(value) && Number(value) <= 2147483647;
 const clean = value => typeof value === 'string' ? value.trim() : '';
@@ -76,15 +76,18 @@ export function registerLeagues(app, account) {
         AND lm.joined_at<=f.starts_at
       WHERE e.league_id=$1 AND e.tournament_id=$2 AND e.enabled AND f.starts_at<=clock_timestamp()
       ORDER BY lm.team_name,lm.id`, [league.id,event.id]);
-    const teams = rows.map(row => {
-      const round = event.finishes ? event.regulation.length : event.round_no;
+    const scored = rows.map(row => ({row, score:summary.scoredRounds ? scoreTeamGolfers({
+      id:row.id, roster:row.ids, captain:row.captain, starters:row.starters
+    }, event.regulation, event.finishes, {includeDaily:true}) : null}));
+    const ranks = new Map(rankTournamentResults(scored.flatMap(({score}) => score ? [score.result] : []))
+      .map(result => [result.entry_id,result.rank]));
+    const teams = scored.map(({row,score}) => {
+      const round = event.finishes ? summary.scoredRounds : event.round_no;
       const latest = Math.max(0,...Object.keys(row.starters).map(Number).filter(n => n<=round));
       const starters = row.starters[latest] ?? [];
-      const score = summary.scoredRounds ? scoreTeamGolfers({
-        id:row.id, roster:row.ids, captain:row.captain, starters:row.starters
-      }, event.regulation, event.finishes, {includeDaily:true}) : null;
       const byGolfer = new Map(score?.golfers.map(golfer => [golfer.id,golfer]));
       return {id:row.id,name:row.team_name,total:score?.result.total ?? null,
+        rank:ranks.get(row.id) ?? null,daily:score?.result.daily ?? [],bonus:event.finishes ? score?.result.bonus ?? null : null,
         roster:(row.roster ?? []).map(golfer => {
           const earned = byGolfer.get(golfer.id);
           return {...golfer,captain:golfer.id===row.captain,starter:starters.includes(golfer.id),
