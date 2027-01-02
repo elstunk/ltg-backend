@@ -153,12 +153,14 @@ test('league creation, private invitations, tournament selection and team golfer
       season:2020,segment:'Covid',major:false,shared:true};
     const sharedWinner = {...sharedEvent,winner:'Another Manager'};
     const archive = {snapshotDate:'2026-12-30',teams:[career,unjoined],results:[archivedEvent,sharedEvent,sharedWinner],
-      salmonHallOfFame:[{manager:'Manager',status:'Record',tournaments:20}],
+      salmonHallOfFame:[{manager:'Manager',status:'Record',tournaments:20,startedOn:'2025-01-07',endedOn:'2025-07-17'}],
       powerRanking:{asOf:'2026-04-12',lookbackMonths:24,halfLifeMonths:12,payoutInfluence:0.5,
         payoutBenchmarkCents:5000,stabilizer:8},
       draftValues:[{espnId:'123',name:'League Open',segment:1,valueCents:1000,sourceEvent:'Prior Open',sourceCents:1000}]};
     assert.equal((await request('PUT',path+'/history',1,archive)).statusCode,403);
     assert.equal((await request('PUT',path+'/history',0,{...archive,teams:[{...career,memberId:99999}]})).statusCode,400);
+    assert.equal((await request('PUT',path+'/history',0,{...archive,salmonHallOfFame:[
+      {...archive.salmonHallOfFame[0],status:'ACTIVE'}]})).statusCode,400);
     assert.equal((await request('PUT',path+'/history',0,archive)).statusCode,200);
     assert.equal((await request('GET',path+'/history',2)).statusCode,404);
     const record = await request('GET',path+'/history',1);
@@ -167,6 +169,7 @@ test('league creation, private invitations, tournament selection and team golfer
     assert.equal(record.json().archive.teams[0].tournamentWins,12.5);
     assert.equal(record.json().archive.teams[0].powerRating,142.5);
     assert.deepEqual(record.json().archive.powerRanking,archive.powerRanking);
+    assert.deepEqual(record.json().archive.salmonHallOfFame,archive.salmonHallOfFame);
     assert.equal('phone' in record.json().archive.teams[0],false);
     assert.deepEqual(record.json().archive.results,[sharedEvent,sharedWinner,archivedEvent]);
     assert.equal((await request('PATCH',path+'/finance',0,{buyInCents:25000})).statusCode,200);

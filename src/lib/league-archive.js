@@ -43,9 +43,13 @@ export function prepareArchive(body, members) {
     !decimal(powerRanking.stabilizer))) return null;
   const salmonHallOfFame = [];
   for (const row of body.salmonHallOfFame) {
-    if (!text(row?.manager) || !['Record','Complete','ACTIVE'].includes(row.status) || !count(row.tournaments)) return null;
-    const { manager, status, tournaments } = row;
-    salmonHallOfFame.push({ manager, status, tournaments });
+    if (!text(row?.manager) || !['Record','Complete','ACTIVE'].includes(row.status) || !count(row.tournaments) ||
+      (row.startedOn != null && !date(row.startedOn)) ||
+      (row.endedOn != null && (!date(row.endedOn) || !row.startedOn ||
+        row.endedOn < row.startedOn || row.status === 'ACTIVE'))) return null;
+    const { manager, status, tournaments, startedOn, endedOn } = row;
+    salmonHallOfFame.push({ manager, status, tournaments,
+      ...(startedOn ? {startedOn} : {}), ...(endedOn ? {endedOn} : {}) });
   }
   const draftValues = [];
   const draftIds = new Set();
