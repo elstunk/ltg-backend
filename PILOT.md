@@ -4,6 +4,29 @@ Run one real tournament as a private, no-stakes rehearsal with current LTG
 rules and scoring. Keep the 2027 season draft separate. The local pilot test
 uses a made-up event and fake email.
 
+## Workbook career history
+
+Use the workbook's **Career Record** tab for dated results. The Year column
+defines the season, including fall events played in the previous calendar year.
+Keep both winners on shared events and retain historical segment labels. The
+2026 Most Wins award uses the season from the matching entry on the 2026 tab.
+Keep the workbook and private source exports outside the repository.
+
+**Current Loser** stores career totals separately. Tournaments sums Tournament
+Value from the manager's start date, with manual totals for two undated entries.
+Tournament Wins, Segment Wins and Majors sum their respective Career Record
+columns by manager. Win % divides Tournament Wins by Tournaments. Final Group
+weights tournament wins at 1.5, segment wins at 3, majors at 3.25 and turkeys at
+4.5, subtracts one eighth of the win drought, then divides by Tournaments and
+multiplies by 100. Turkey, Active, Carp and the Hall of Fame are maintained by
+hand. Two Final Group cells currently report `#VALUE!` because the drought is
+entered as a dash.
+
+For a calculated **Last Tourney Win**, find the manager's latest date with a
+positive Tournament Value, then sum Tournament Value on dates after it. This
+counts two half-credit rows as one tournament and leaves the drought blank for
+a manager without a credited win.
+
 ## Before opening access
 
 - Treat the old Render credential as exposed. Render reported suspension

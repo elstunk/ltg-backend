@@ -63,13 +63,17 @@ export function prepareArchive(body, members) {
   for (const row of body.results ?? []) {
     if (!text(row?.name) || !text(row.winner) || !date(row.date) || !cents(row.payoutCents) ||
       !['event','segment','award'].includes(row.kind) || typeof row.major !== 'boolean' ||
-      (row.kind === 'award' ? row.segment !== null : ![1,2,3].includes(row.segment)) ||
+      (row.season !== undefined && (!Number.isInteger(row.season) || row.season < 1900 || row.season > 9999)) ||
+      (row.shared !== undefined && typeof row.shared !== 'boolean') ||
+      (row.kind === 'award' ? row.segment !== null :
+        ![1,2,3,4].includes(row.segment) && !(row.kind === 'event' && row.segment === 'Covid')) ||
       (row.major && row.kind !== 'event')) return null;
-    const key = [row.date, nameKey(row.name), row.kind].join('|');
+    const key = JSON.stringify([row.date, nameKey(row.name), row.kind, nameKey(row.winner)]);
     if (resultKeys.has(key)) return null;
     resultKeys.add(key);
     const { name, winner, date:playedOn, payoutCents, kind, segment, major } = row;
-    results.push({ name, winner, date:playedOn, payoutCents, kind, segment, major });
+    results.push({ name, winner, date:playedOn, payoutCents, kind, segment, major,
+      ...(row.season === undefined ? {} : {season:row.season}), ...(row.shared ? {shared:true} : {}) });
   }
   results.sort((a,b) => a.date.localeCompare(b.date));
   return { snapshotDate, teams:linkArchiveTeams(teams,members), salmonHallOfFame, draftValues, awards, results };

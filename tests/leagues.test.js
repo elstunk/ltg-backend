@@ -149,7 +149,10 @@ test('league creation, private invitations, tournament selection and team golfer
     const unjoined = {manager:'Future Manager',team:'Future Club',active:true,tournaments:70};
     const archivedEvent = {name:'Historic Open',winner:'Manager',date:'2026-04-12',payoutCents:12300,
       kind:'event',segment:2,major:true};
-    const archive = {snapshotDate:'2026-12-30',teams:[career,unjoined],results:[archivedEvent],
+    const sharedEvent = {...archivedEvent,name:'Earlier Open',winner:'Future Manager',date:'2020-06-12',
+      season:2020,segment:'Covid',major:false,shared:true};
+    const sharedWinner = {...sharedEvent,winner:'Another Manager'};
+    const archive = {snapshotDate:'2026-12-30',teams:[career,unjoined],results:[archivedEvent,sharedEvent,sharedWinner],
       salmonHallOfFame:[{manager:'Manager',status:'Record',tournaments:20}],
       draftValues:[{espnId:'123',name:'League Open',segment:1,valueCents:1000,sourceEvent:'Prior Open',sourceCents:1000}]};
     assert.equal((await request('PUT',path+'/history',1,archive)).statusCode,403);
@@ -161,7 +164,7 @@ test('league creation, private invitations, tournament selection and team golfer
     assert.equal(record.json().archive.teams[0].memberId,joined.json().id);
     assert.equal(record.json().archive.teams[0].tournamentWins,12.5);
     assert.equal('phone' in record.json().archive.teams[0],false);
-    assert.deepEqual(record.json().archive.results,[archivedEvent]);
+    assert.deepEqual(record.json().archive.results,[sharedEvent,sharedWinner,archivedEvent]);
     assert.equal((await request('PATCH',path+'/finance',0,{buyInCents:25000})).statusCode,200);
     const draft = path+'/finance/draft/123';
     assert.equal((await request('PATCH',draft,1,{valueCents:4400})).statusCode,403);
