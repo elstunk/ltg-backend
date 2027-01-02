@@ -4,7 +4,7 @@ import Fastify from 'fastify';
 import pg from 'pg';
 import { registerLeagues } from '../src/routes/leagues.js';
 import { registerTeams } from '../src/routes/teams.js';
-import { scoreTeamGolfers, scoreTeams } from '../src/lib/scoring.js';
+import { scoreTeamGolfers, scoreTeams, publishResults } from '../src/lib/scoring.js';
 import { publish } from '../src/lib/field.js';
 import { practiceTiers } from '../src/lib/practice.js';
 import { practiceFixture } from './practice-fixture.js';
@@ -51,7 +51,7 @@ test('golfer history reconciles captain and bench finish credits to the scoring 
   assert.deepEqual(carried.golfers.find(g=>g.id==='league-3').rounds[1],{strokes:null,started:true});
 });
 
-test('league creation, private invitations, tournament selection and team golfer history', {
+test('single league, private invitations, tournament selection and team golfer history', {
   skip: !process.env.TEST_DATABASE_URL
 }, async () => {
   const db = new pg.Client({connectionString:process.env.TEST_DATABASE_URL});
@@ -68,9 +68,18 @@ test('league creation, private invitations, tournament selection and team golfer
     registerTeams(app, account);
     const request = (method,url,manager,payload) => app.inject({method,url,payload,
       headers:manager == null ? {} : {'x-test-manager':String(manager)}});
-    const created = await request('POST','/leagues',0,{name:'Pine League',teamName:'Fairway Club'});
-    assert.equal(created.statusCode,201);
-    const path = '/leagues/' + created.json().id;
+    const {rows:[created]} = await db.query(`WITH league AS (
+      INSERT INTO ltg_leagues(commissioner_id,name) VALUES($1,'The Lumber Yard') RETURNING id
+    ) INSERT INTO ltg_league_members(league_id,user_id,team_name)
+      SELECT id,$1,$2 FROM league RETURNING league_id AS id`, [users[0].id,'Fairway Club']);
+    assert.equal((await request('POST','/leagues',0,{name:'Second League',teamName:'Another Team'})).statusCode,404);
+    const {rows:[other]} = await db.query(`WITH other AS (
+      INSERT INTO ltg_leagues(commissioner_id,name) VALUES($1,'Old Test League') RETURNING id
+    ) INSERT INTO ltg_league_members(league_id,user_id,team_name)
+      SELECT id,$1,'Old Team' FROM other RETURNING league_id`,[users[0].id]);
+    assert.equal((await request('GET','/leagues/'+other.league_id,0)).statusCode,404);
+    assert.deepEqual((await request('GET','/leagues',0)).json().leagues.map(league=>league.id),[created.id]);
+    const path = '/leagues/' + created.id;
     assert.equal((await request('GET',path,null)).statusCode,401);
     assert.equal((await request('GET',path,2)).statusCode,404);
     assert.equal((await request('POST',path+'/join',2,{teamName:'Uninvited'})).statusCode,404);
@@ -110,7 +119,7 @@ test('league creation, private invitations, tournament selection and team golfer
     assert.equal((await request('GET',path,0)).json().teams.find(team=>team.id===joined.json().id).has_logo,true);
     const replay = path+'/practice';
     const fixture = practiceFixture();
-    await db.query('INSERT INTO ltg_practice_events(league_id,fixture) VALUES ($1,$2)',[created.json().id,fixture]);
+    await db.query('INSERT INTO ltg_practice_events(league_id,fixture) VALUES ($1,$2)',[created.id,fixture]);
     assert.equal((await request('GET',replay,null)).statusCode,401);
     assert.equal((await request('GET',replay,2)).statusCode,404);
     assert.equal((await request('GET',replay,1)).json().teams.length,12);
@@ -204,7 +213,7 @@ test('league creation, private invitations, tournament selection and team golfer
     assert.deepEqual(first.events,[]);
     assert(!JSON.stringify(first).includes('@'));
     assert.equal((await request('GET',path+'/settings',1)).statusCode,403);
-    await request('PATCH',path+'/settings',0,{name:'Pine League',announcement:'First tee soon',invitations_open:true});
+    await request('PATCH',path+'/settings',0,{announcement:'First tee soon',invitations_open:true});
 
     const {rows:[{id:event}]} = await db.query("INSERT INTO tournaments(name,status,espn_id) VALUES('League Open','upcoming','123') RETURNING id");
     const golfers = Array.from({length:10},(_,i)=>'league-'+i);
@@ -266,8 +275,10 @@ test('league creation, private invitations, tournament selection and team golfer
     assert.equal((await request('PATCH',publishedValue,0,{valueCents:1})).statusCode,409);
 
     await db.query("UPDATE tournaments SET status='completed' WHERE id=$1",[event]);
-    await db.query("INSERT INTO ltg_results(tournament_id,regulation,finishes) VALUES ($1,$2,$3)",
-      [event,JSON.stringify(regulation),JSON.stringify(finishes)]);
+    await db.query("UPDATE ltg_fields SET round_no=2 WHERE tournament_id=$1",[event]);
+    const eagles = [{'league-0':1,'league-1':0},{'league-1':0}];
+    await publishResults(db,event,regulation,finishes,{eagles});
+    await publishResults(db,event,regulation,finishes);
     await db.query(`INSERT INTO ltg_withdrawal_starts(team_id,player_id)
       SELECT id,'league-8' FROM ltg_teams WHERE tournament_id=$1 AND user_id=$2`, [event,users[1].id]);
     const final = (await request('GET',teamPath,0)).json().entries[0];
@@ -276,6 +287,8 @@ test('league creation, private invitations, tournament selection and team golfer
     assert.equal(final.golferResults.find(g=>g.id==='league-8').started,true);
     const compared = (await request('GET',comparison,0)).json();
     assert.equal(compared.final,true);
+    assert.equal(compared.trials.taper[0].total,final.points);
+    assert.equal(compared.trials.eagle[0].total,final.points+2.5);
     assert.equal(compared.teams[0].total,final.points);
     assert.equal(compared.teams[0].rank,1);
     assert.deepEqual(compared.teams[0].daily,[17.5,20]);
@@ -301,6 +314,8 @@ test('league creation, private invitations, tournament selection and team golfer
     const board = (await request('GET',path,0)).json().boards[0];
     assert.deepEqual(board.map(row=>row.manager),[joined.json().id]);
     assert.equal(board[0].total,final.points);
+    await publishResults(db,event,[{'league-0':64,'league-1':60},regulation[1]],finishes);
+    assert.equal((await request('GET',comparison,0)).json().trials.eagle,null);
   } finally {
     await app.close();
     await db.query('ROLLBACK');

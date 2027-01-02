@@ -4,7 +4,7 @@ import { cents, linkArchiveTeams, prepareArchive } from '../lib/league-archive.j
 import { registerPractice } from './practice.js';
 import { registerCup } from './league-cup.js';
 import { registerRoundCalls } from './round-calls.js';
-import { rankTournamentResults, scoreTeamGolfers } from '../lib/scoring.js';
+import { rankTournamentResults, scoreTeamGolfers, scoringTrials } from '../lib/scoring.js';
 
 const messageKey = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i;
 const pngHeader = Buffer.from('89504e470d0a1a0a0000000d49484452','hex');
@@ -33,10 +33,22 @@ export function registerLeagues(app, account, oneDrive = null) {
     return user;
   }
 
+  async function canonicalLeague() {
+    const configured = process.env.LTG_LEAGUE_ID?.trim();
+    if (configured && !id(configured)) throw new Error('Invalid LTG_LEAGUE_ID');
+    const {rows} = await db.query(`SELECT id FROM ltg_leagues
+      WHERE CASE WHEN $1::integer IS NOT NULL THEN id=$1
+        ELSE lower(btrim(name)) IN ('the lumber yard','lumber yard') OR
+          (SELECT count(*) FROM ltg_leagues)=1 END
+      ORDER BY id LIMIT 2`,[configured || null]);
+    return rows.length === 1 ? rows[0].id : null;
+  }
+
   async function membership(req, reply) {
     const user = await userFor(req, reply);
     if (!user) return;
-    if (!id(req.params.leagueId)) return void unavailable(reply);
+    if (!id(req.params.leagueId) || Number(req.params.leagueId) !== await canonicalLeague())
+      return void unavailable(reply);
     const {rows:[league]} = await db.query(`SELECT l.id,l.name,l.announcement,l.invitations_open,l.buy_in_cents,
         EXISTS (SELECT 1 FROM ltg_league_archives a WHERE a.league_id=l.id) AS has_history,
         l.commissioner_id=$2 AS commissioner,m.id AS team_id,m.team_name,m.user_id
@@ -161,7 +173,7 @@ export function registerLeagues(app, account, oneDrive = null) {
     if (!league) return reply;
     if (!id(req.params.eventId)) return unavailable(reply);
     reply.header('Cache-Control','private, no-store');
-    const {rows:[event]} = await db.query(`SELECT t.id,t.name,f.round_no,r.regulation,r.finishes,r.updated_at,
+    const {rows:[event]} = await db.query(`SELECT t.id,t.name,f.round_no,r.regulation,r.finishes,r.eagles,r.updated_at,
         COALESCE(f.starts_at<=clock_timestamp(),false) AS revealed
       FROM ltg_league_events e JOIN tournaments t ON t.id=e.tournament_id
       LEFT JOIN ltg_fields f ON f.tournament_id=t.id LEFT JOIN ltg_results r ON r.tournament_id=t.id
@@ -206,8 +218,11 @@ export function registerLeagues(app, account, oneDrive = null) {
             bonus:event.finishes ? earned?.finishBonus ?? null : null};
         })};
     });
+    const trials = summary.scoredRounds ? scoringTrials(rows.map(row => ({
+      id:row.id, roster:row.ids, captain:row.captain, starters:row.starters
+    })),event.regulation,event.finishes,event.eagles) : null;
     const own = rows.find(row => row.id === league.team_id);
-    return {...summary,teams, scoresUpdatedAt:event.updated_at, ...(own && summary.final ?
+    return {...summary,teams,trials,scoresUpdatedAt:event.updated_at, ...(own && summary.final ?
       { openingRoundBench:openingRoundBenchReport(own,event.regulation) } : {})};
   });
 
@@ -290,35 +305,26 @@ export function registerLeagues(app, account, oneDrive = null) {
   app.get('/leagues', async (req, reply) => {
     const user = await userFor(req, reply);
     if (!user) return reply;
+    reply.header('Cache-Control','private, no-store');
+    const leagueId = await canonicalLeague();
+    if (leagueId === null) return {leagues:[],invitations:[]};
     const {rows:leagues} = await db.query(`SELECT l.id,l.name,m.id AS team_id,m.team_name,
         l.commissioner_id=$1 AS commissioner
       FROM ltg_league_members m JOIN ltg_leagues l ON l.id=m.league_id
-      WHERE m.user_id=$1 ORDER BY l.name,l.id`, [user.id]);
+      WHERE m.user_id=$1 AND l.id=$2`, [user.id,leagueId]);
     const {rows:invitations} = await db.query(`SELECT l.id,l.name
       FROM ltg_league_invites i JOIN ltg_leagues l ON l.id=i.league_id
       WHERE i.email=$1 AND i.revoked_at IS NULL AND l.invitations_open
         AND NOT EXISTS (SELECT 1 FROM ltg_league_members m WHERE m.league_id=l.id AND m.user_id=$2)
-      ORDER BY l.name,l.id`, [user.email,user.id]);
+      AND l.id=$3`, [user.email,user.id,leagueId]);
     return {leagues,invitations};
-  });
-
-  app.post('/leagues', async (req, reply) => {
-    const user = await userFor(req, reply);
-    if (!user) return reply;
-    const name = clean(req.body?.name);
-    const teamName = clean(req.body?.teamName);
-    if (!canName(name,60) || !canName(teamName,50)) return bad(reply,'Enter a league name and team name');
-    const {rows:[league]} = await db.query(`WITH created AS (
-        INSERT INTO ltg_leagues(commissioner_id,name) VALUES($1,$2) RETURNING id
-      ) INSERT INTO ltg_league_members(league_id,user_id,team_name)
-      SELECT id,$1,$3 FROM created RETURNING league_id AS id`, [user.id,name,teamName]);
-    return reply.code(201).send(league);
   });
 
   app.post('/leagues/:leagueId/join', async (req, reply) => {
     const user = await userFor(req, reply);
     if (!user) return reply;
-    if (!id(req.params.leagueId)) return unavailable(reply);
+    if (!id(req.params.leagueId) || Number(req.params.leagueId) !== await canonicalLeague())
+      return unavailable(reply);
     const teamName = clean(req.body?.teamName);
     if (!canName(teamName,50)) return bad(reply,'Enter a team name');
     try {
@@ -465,13 +471,12 @@ export function registerLeagues(app, account, oneDrive = null) {
   app.patch('/leagues/:leagueId/settings', async (req, reply) => {
     const league = await commissionerFor(req, reply);
     if (!league) return reply;
-    const name = clean(req.body?.name);
     const announcement = clean(req.body?.announcement);
     const open = req.body?.invitations_open;
-    if (!canName(name,60) || announcement.length > 500 || typeof open !== 'boolean')
-      return bad(reply,'Check the league name, announcement and invitations setting');
-    await db.query('UPDATE ltg_leagues SET name=$1,announcement=$2,invitations_open=$3 WHERE id=$4',
-      [name,announcement,open,league.id]);
+    if (announcement.length > 500 || typeof open !== 'boolean')
+      return bad(reply,'Check the announcement and invitations setting');
+    await db.query('UPDATE ltg_leagues SET announcement=$1,invitations_open=$2 WHERE id=$3',
+      [announcement,open,league.id]);
     return {ok:true};
   });
 

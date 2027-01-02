@@ -185,3 +185,17 @@ existing delivery setting.
 The status migration was tested on disposable PostgreSQL. The trusted live
 status feed remains to be connected. To undo the feature before rollout,
 revert the application commits and retain the new columns.
+
+### Single-league pilot and scoring trials
+
+Configure `LTG_LEAGUE_ID` only when a deployment needs to pin the existing
+Lumber Yard row by ID. Otherwise a unique Lumber Yard name or the sole league
+row is used. The service no longer accepts league creation through the API.
+
+Call `confirmCut` with confirmed cut golfers before `nextRound` publishes the
+new tee sheet. The round update applies opted-in swaps transactionally.
+Publish verified counts with
+`publishResults(db, tournamentId, regulation, finishes, {eagles})`.
+Supply one map per completed regulation round, including zero counts for
+every golfer who completed that round. Count eagles and better, excluding
+playoff holes. The separate eagle standings require complete coverage.

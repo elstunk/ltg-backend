@@ -13,7 +13,7 @@ function completedRounds(regulation) {
   });
 }
 
-function scoreLineup(team, rounds, finishes, includeDaily = false) {
+function scoreLineup(team, rounds, finishes, includeDaily = false, pointsForRound = roundPoints) {
   if (!team.roster.includes(team.captain)) throw new Error('Captain required');
   let captainQuarters = 0;
   const golfers = new Map(team.roster.map(id => [id, {
@@ -50,7 +50,7 @@ function scoreLineup(team, rounds, finishes, includeDaily = false) {
       started.add(id);
       golfers.get(id).started = true;
       if (Object.hasOwn(scores, id)) {
-        const earned = award(id, roundPoints(scores[id], low), 'roundPoints');
+        const earned = award(id, pointsForRound(scores[id], low, id, index), 'roundPoints');
         quarters += earned;
         if (includeDaily) golfers.get(id).daily[index] = earned / 4;
       }
@@ -77,6 +77,29 @@ export function scoreTeams(teams, regulation, finishes = null) {
   return rankTournamentResults(teams.map(team => scoreLineup(team, rounds, finishes).result));
 }
 
+export function scoringTrials(teams, regulation, finishes, eagles) {
+  const rounds = completedRounds(regulation);
+  const score = points => rankTournamentResults(teams.map(team =>
+    scoreLineup(team, rounds, finishes, false, points).result));
+  return {
+    taper:score((strokes, low) => {
+      const back = strokes - low;
+      return Math.max(0, 20 - 2 * Math.min(8, back) - Math.max(0, back - 8));
+    }),
+    eagle:hasEagleCounts(regulation, eagles) ? score((strokes, low, id, index) =>
+      roundPoints(strokes, low) + 2 * eagles[index][id]) : null
+  };
+}
+
+function hasEagleCounts(regulation, eagles) {
+  return Array.isArray(eagles) && eagles.length === regulation.length && regulation.every((scores,index) => {
+    const counts = eagles[index];
+    return counts && typeof counts === 'object' && !Array.isArray(counts) &&
+      Object.keys(counts).length === Object.keys(scores).length && Object.keys(scores).every(id =>
+        Object.hasOwn(counts,id) && Number.isInteger(counts[id]) && counts[id] >= 0 && counts[id] <= 18);
+  });
+}
+
 export function rankTournamentResults(results) {
   const compare = (a,b) => b.total - a.total || b.captain_points - a.captain_points;
   results.sort(compare);
@@ -87,11 +110,13 @@ export function rankTournamentResults(results) {
 }
 
 // Private, trusted import only. Never use row ordering as an official finish.
-export async function publishResults(db, tournament, regulation, finishes = null) {
+export async function publishResults(db, tournament, regulation, finishes = null, { eagles = null } = {}) {
   if (!Array.isArray(regulation) || !regulation.length ||
       regulation.some(r => !r || typeof r !== 'object' || Array.isArray(r)))
     throw new Error('Expected one stroke map per completed round');
   scoreTeams([], regulation);
+  if (eagles !== null && !hasEagleCounts(regulation, eagles))
+    throw new Error('Expected eagle counts for every completed round');
   if (finishes !== null) {
     const ranks = Object.values(finishes);
     if (Array.isArray(finishes) || typeof finishes !== 'object' ||
@@ -99,15 +124,17 @@ export async function publishResults(db, tournament, regulation, finishes = null
         ranks.some(n => n <= 3 && ranks.filter(other => other < n).length !== n-1))
       throw new Error('Expected official post-playoff places including ties');
   }
-  const result = await db.query(`INSERT INTO ltg_results(tournament_id,regulation,finishes)
-    SELECT f.tournament_id,$2::jsonb,$3::jsonb FROM ltg_fields f JOIN tournaments t ON t.id=f.tournament_id
+  const result = await db.query(`INSERT INTO ltg_results(tournament_id,regulation,finishes,eagles)
+    SELECT f.tournament_id,$2::jsonb,$3::jsonb,$4::jsonb FROM ltg_fields f JOIN tournaments t ON t.id=f.tournament_id
     WHERE f.tournament_id=$1 AND f.starts_at<=clock_timestamp()
       AND jsonb_array_length($2::jsonb)<=f.round_no
       AND ($3::jsonb IS NULL OR t.status='completed')
     ON CONFLICT(tournament_id) DO UPDATE SET regulation=excluded.regulation,
-      finishes=excluded.finishes,updated_at=now()
+      finishes=excluded.finishes,eagles=CASE
+        WHEN excluded.eagles IS NULL AND excluded.regulation=ltg_results.regulation THEN ltg_results.eagles
+        ELSE excluded.eagles END,updated_at=now()
     WHERE jsonb_array_length(excluded.regulation)>=jsonb_array_length(ltg_results.regulation)
       AND (ltg_results.finishes IS NULL OR excluded.finishes IS NOT NULL)
-    RETURNING tournament_id`, [tournament,JSON.stringify(regulation),finishes && JSON.stringify(finishes)]);
+    RETURNING tournament_id`, [tournament,JSON.stringify(regulation),finishes && JSON.stringify(finishes),eagles && JSON.stringify(eagles)]);
   if (!result.rows.length) throw new Error('Result publication rejected');
 }

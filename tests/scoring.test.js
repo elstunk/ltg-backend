@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { scoreTeams, publishResults } from '../src/lib/scoring.js';
+import { scoreTeams, publishResults, scoringTrials } from '../src/lib/scoring.js';
 
 const team = {id:1, captain:'a', roster:[...'abcdefgh'], starters:{1:[...'abcd'], 2:[...'efgh']}};
 
@@ -49,4 +49,16 @@ test('a benched Sunday captain keeps weighted finish points without double count
   const [row] = scoreTeams([team],[{a:63,x:60},{a:60,e:70}],{x:1,y:2,a:3});
   assert.equal(row.captain_points,23.75);
   assert.equal(row.total,23.75);
+});
+
+test('taper and verified eagle scoring produce independent trial standings', () => {
+  const team = {id:1,roster:['a','b','c','d'],captain:'a',starters:{1:['a','b','c','d']}};
+  const rounds = [{a:69,b:70,c:71,d:72,low:60}];
+  const official = scoreTeams([team],rounds,{a:1})[0];
+  assert.equal(official.total,27.5);
+  assert.equal(scoringTrials([team],rounds,{a:1},[{a:1}]).eagle,null);
+  const trial = scoringTrials([team],rounds,{a:1},[{a:1,b:0,c:0,d:0,low:2}]);
+  assert.equal(trial.taper[0].total,31.75);
+  assert.equal(trial.eagle[0].total,30);
+  assert.equal(scoreTeams([team],rounds,{a:1})[0].total,official.total);
 });

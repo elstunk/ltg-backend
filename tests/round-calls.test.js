@@ -20,8 +20,11 @@ test('round calls keep votes private until first tee, settle strokes and isolate
     registerLeagues(app,req => users[Number(req.headers['x-call-user'] ?? -1)]);
     const request = (method,url,user,payload) => app.inject({method,url,payload,
       headers:user == null ? {} : {'x-call-user':String(user)}});
-    const created = await request('POST','/leagues',0,{name:'Round League',teamName:'The Oaks'});
-    const league = created.json().id;
+    const {rows:[created]} = await db.query(`WITH league AS (
+      INSERT INTO ltg_leagues(commissioner_id,name) VALUES($1,'The Lumber Yard') RETURNING id
+    ) INSERT INTO ltg_league_members(league_id,user_id,team_name)
+      SELECT id,$1,$2 FROM league RETURNING league_id AS id`, [users[0].id,'The Oaks']);
+    const league = created.id;
     const base = '/leagues/'+league;
     await db.query('INSERT INTO ltg_league_members(league_id,user_id,team_name) VALUES($1,$2,$3)',
       [league,users[1].id,'Fairway Crew']);

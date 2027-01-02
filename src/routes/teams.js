@@ -65,14 +65,24 @@ export function registerTeams(app, account) {
     const change = req.body;
     const reason = validate(team, change, Date.parse(team.checked_at));
     if (reason) return reply.code(409).send({ error: reason });
+    const {cutProtection = team.cut_protection, cutPriority: requestedPriority} = change;
+    const cutPriority = requestedPriority ?? team.cut_priority.filter(id => change.roster.includes(id));
+    if (typeof cutProtection !== 'boolean' || !Array.isArray(cutPriority) ||
+        cutPriority.length > 8 || new Set(cutPriority).size !== cutPriority.length ||
+        cutPriority.some(id => !change.roster.includes(id)))
+      return reply.code(400).send({error:'Choose bench priorities from your roster.'});
     const old = current(team, Date.parse(team.checked_at));
     const changed = [...new Set([...old.starters, ...change.starters])]
       .filter(id => old.starters.includes(id) !== change.starters.includes(id));
     const benchWithoutTee = old.noTeeBench.filter(id => old.starters.includes(id) && !change.starters.includes(id));
     // Recheck both sides of swaps and the tournament boundary at write time.
-    const result = await db.query(`UPDATE ltg_teams m SET roster=$1,captain=$9,
-      starters=m.starters || jsonb_build_object(f.round_no::text,$2::jsonb),version=m.version+1
-      FROM ltg_fields f JOIN tournaments t ON t.id=f.tournament_id
+    const result = await db.query(`WITH field AS MATERIALIZED (
+      SELECT f.* FROM ltg_fields f WHERE f.tournament_id=$13 AND f.revision=$5 AND f.round_no=$6
+      FOR SHARE OF f
+    ) UPDATE ltg_teams m SET roster=$1,captain=$9,
+      starters=m.starters || jsonb_build_object(f.round_no::text,$2::jsonb),version=m.version+1,
+      cut_protection=$11,cut_priority=$12
+      FROM field f JOIN tournaments t ON t.id=f.tournament_id
       WHERE m.id=$3 AND m.version=$4 AND f.tournament_id=m.tournament_id AND f.revision=$5
         AND f.round_no=$6 AND t.status IS NOT DISTINCT FROM $7
         AND (clock_timestamp()<f.starts_at OR (m.captain=$9 AND m.roster @> $1 AND m.roster <@ $1))
@@ -80,13 +90,13 @@ export function registerTeams(app, account) {
           WHERE coalesce((f.tee_times->>p.id)::timestamptz,
             CASE WHEN NOT p.id=ANY($10::text[]) THEN f.starts_at END)<=clock_timestamp())
       RETURNING m.id AS entry_id,m.version`, [change.roster, JSON.stringify(change.starters),
-      team.id, team.version, team.revision, team.round_no, team.status, changed, change.captain, benchWithoutTee]).catch(error => {
+      team.id, team.version, team.revision, team.round_no, team.status, changed, change.captain, benchWithoutTee, cutProtection, cutPriority, team.tournament_id]).catch(error => {
       if (error.code === 'LT003') return null;
       throw error;
     });
     if (!result) return reply.code(409).send({error:'Three starts already used in this segment.'});
     const {rows} = result;
     if (!rows.length) return reply.code(409).send({ error: 'Team or tee time changed. Reload.' });
-    return { ok: true, ...rows[0], ...await availability(db,team) };
+    return { ok: true, ...rows[0], cutProtection, cutPriority, ...await availability(db,team) };
   });
 }

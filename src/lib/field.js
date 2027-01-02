@@ -76,6 +76,7 @@ export async function nextRound(db, tournament, round, times) {
       !Number.isFinite(Date.parse(t)))) throw new Error('Invalid round schedule');
   const result = await db.query(`UPDATE ltg_fields SET round_no=$2,tee_times=$3,revision=revision+1
     WHERE tournament_id=$1 AND round_no=$2-1 AND starts_at<=clock_timestamp()
+    AND EXISTS (SELECT FROM tournaments WHERE id=$1 AND status<>'completed')
     AND NOT EXISTS (SELECT FROM jsonb_object_keys($3::jsonb) AS key WHERE NOT tiers ? key)
     RETURNING round_no`, [tournament,round,JSON.stringify(times)]);
   if (!result.rows.length) throw new Error('Round advance rejected');

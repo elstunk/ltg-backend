@@ -20,8 +20,11 @@ test('private Cup uses existing lineups, freezes four seeds and leaves standings
     registerLeagues(app,request => users[Number(request.headers['x-cup-user'] ?? -1)]);
     const request = (method,url,user,payload) => app.inject({method,url,payload,
       headers:user == null ? {} : {'x-cup-user':String(user)}});
-    const created = await request('POST','/leagues',0,{name:'Cup League',teamName:'Seed 1'});
-    const league = created.json().id;
+    const {rows:[created]} = await db.query(`WITH league AS (
+      INSERT INTO ltg_leagues(commissioner_id,name) VALUES($1,'The Lumber Yard') RETURNING id
+    ) INSERT INTO ltg_league_members(league_id,user_id,team_name)
+      SELECT id,$1,$2 FROM league RETURNING league_id AS id`, [users[0].id,'Seed 1']);
+    const league = created.id;
     const base = '/leagues/'+league;
     const members = [];
     const {rows:[commissioner]} = await db.query('SELECT id FROM ltg_league_members WHERE league_id=$1',[league]);

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { rankField, validate } from './rosters.js';
-import { scoreTeamGolfers, scoreTeams } from './scoring.js';
+import { scoreTeamGolfers, scoreTeams, scoringTrials } from './scoring.js';
 
 const empty = { roster:[], captain:null, starters:{}, played:0 };
 const tiersInOrder = ['A','B','C'];
@@ -93,5 +93,6 @@ export function practiceView(fixture, stored, teamName) {
   const golferPoints = Object.fromEntries((own?.roster ?? []).map(golfer => [golfer.id,golfer.points]));
   return { title:fixture.title, source:fixture.source, golfers, teams:names, roundCount:fixture.rounds.length,
     version:stored?.version ?? 0, played, finished, lows, leaderboard,
+    trials:played ? scoringTrials(teams,roundScores,finishResults,null) : null,
     roster:progress.roster, captain:progress.captain, starters:starters[played || 1] ?? [], golferPoints, golferRounds };
 }

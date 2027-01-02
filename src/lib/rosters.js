@@ -22,7 +22,8 @@ export function current(team, now) {
     return (!Number.isFinite(time) && rosterLocked && !noTeeBench.includes(id)) || time <= now;
   });
   return { captain: team.captain, teamId: team.id, startsAt: team.starts_at, roster: team.roster, starters: team.starters[previous] || [], round,
-    rosterLocked, locked, cut, noTeeBench, withdrawn: team.withdrawn, version: team.version, revision: team.revision };
+    rosterLocked, locked, cut, noTeeBench, withdrawn: team.withdrawn, version: team.version, revision: team.revision,
+    cutProtection:team.cut_protection, cutPriority:team.cut_priority, cutSwaps:team.cut_swaps };
 }
 
 function valid(ids, tiers, counts) {

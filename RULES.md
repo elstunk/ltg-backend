@@ -124,3 +124,21 @@ captain multiplier and dropped-score rules above.
 - [Yahoo active foursome and deadline](https://web.archive.org/web/20080105090154/http://help.yahoo.com:80/l/us/yahoo/golf/rules/grules-07.html)
 - [Yahoo scoring and finish bonuses](https://web.archive.org/web/20071223175734/http://help.yahoo.com:80/l/us/yahoo/golf/scoring/golf-03.html)
 - [Yahoo maximum starts](https://web.archive.org/web/20071222041058/http://help.yahoo.com:80/l/us/yahoo/golf/rules/grules-06.html)
+
+## 2026 replay follow-up · private pilot
+
+The Lumber Yard is the single invitation-only league. Existing accounts,
+team records and commissioner invitations remain in use.
+
+Managers can opt in to cut protection per saved tournament lineup. At official
+round advance a confirmed cut starter can be replaced by an eligible same-tier
+alternate. The manager can set their first Tier B alternate. The move respects
+tee locks and segment uses, leaves earlier rounds intact, and records both
+golfers on the lineup. This applies only to confirmed cuts.
+
+The tournament’s Scoring trials panel shows two independent comparisons on
+the same submitted lineups. The eight-stroke taper charges one point for each
+stroke beyond eight back, with the same zero floor. The eagle trial adds two
+points per eagle or better in a completed starter round, with captain weighting.
+The eagle trial waits for verified hole counts. Official scores calculate
+directly from the current round, finish and captain rules.
