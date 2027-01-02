@@ -121,8 +121,14 @@ strokes from regulation rounds.
 
 Run `node scripts/check-pilot-input.js path/to/pilot.json` to check formatting,
 tier counts and supplied round lows. This command has no database connection.
-The operator and verifier confirm completeness and use the existing private
-field and scoring helpers on staging for the one selected event.
+The operator and verifier confirm completeness. Run
+`node scripts/prepare-pilot-event.js path/to/pilot.json` to preview the
+pre-tournament field. Once the event and market are confirmed, set
+`LTG_PILOT_MODE=1` and use the dedicated `ltg_pilot` connection, then rerun
+with `--apply`. The tool freezes the field and returns the lineup path.
+It creates one staging-only schedule entry in season 2096 and rejects a
+second registration. Use the existing private round and scoring helpers
+for confirmed updates after the event starts.
 
 Resend accepted the project sender and marked a message to its synthetic
 delivery-test address as delivered. A staging application key and test from
@@ -150,5 +156,5 @@ The service uses the verified sender domain and a staging-only Resend key.
 The first tester is on the allowlist. Keep the other nine slots reserved
 until their addresses are entered privately. Visiting staging opens the
 email sign-in page. Only a verified invite creates a cookie that can open
-private tournament pages or API routes. An app-to-inbox test with the first
-tester is pending. [Render service settings](https://dashboard.render.com/web/srv-dcqq6bflk1mc73c1e43g)
+private tournament pages or API routes. The first tester confirmed
+that staged email sign-in works. [Render service settings](https://dashboard.render.com/web/srv-dcqq6bflk1mc73c1e43g)

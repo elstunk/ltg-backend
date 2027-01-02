@@ -1,19 +1,12 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { rankField } from '../src/lib/rosters.js';
+import { assertPilotField, hasText as text, hasZone as zoned } from '../src/lib/pilot-intake.js';
 
 const file = process.argv[2];
 if (!file) throw new Error('Usage: node scripts/check-pilot-input.js path/to/pilot.json');
 const { event, golfers, rounds = [], finishes = [] } = JSON.parse(await readFile(file, 'utf8'));
-const text = value => typeof value === 'string' && Boolean(value.trim());
-const zoned = value => typeof value === 'string' && /(?:Z|[+-]\d\d:\d\d)$/.test(value) && Number.isFinite(Date.parse(value));
-assert(text(event?.name) && text(event.source) && zoned(event.opens), 'Provide event name, source and zoned first tee');
-assert(Array.isArray(golfers) && golfers.every(g => text(g?.id) && text(g.name) && zoned(g.teeTime)),
-  'Give every golfer a stable ID, name and zoned first-round tee time');
-const tiers = rankField(golfers.map(({ id, winOdds }) => ({player_id:id,decimal:winOdds})));
+const { tiers } = assertPilotField({event, golfers});
 const ids = new Set(Object.keys(tiers));
-assert.equal(Math.min(...golfers.map(g => Date.parse(g.teeTime))), Date.parse(event.opens),
-  'Tournament start must match the earliest listed tee time');
 
 assert(Array.isArray(rounds) && rounds.length <= 4, 'Provide chronological regulation rounds only');
 for (const [index, round] of rounds.entries()) {

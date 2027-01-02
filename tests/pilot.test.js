@@ -4,7 +4,8 @@ import Fastify from 'fastify';
 import pg from 'pg';
 import { accessRoutes } from '../src/routes/access.js';
 import { buildLeaderboardRoutes } from '../src/routes/leaderboard.js';
-import { publish } from '../src/lib/field.js';
+import { preparePilotEvent } from '../src/lib/pilot-intake.js';
+import tournament from '../src/routes/tournament.js';
 import { installPilotGate, pilotSession } from '../src/lib/pilot-access.js';
 import { publishResults } from '../src/lib/scoring.js';
 
@@ -24,16 +25,17 @@ test('ten invited managers play a disposable pilot event', {
   const emails = Array.from({length: 10}, (_, i) => `pilot${i}@example.invalid`);
   const players = Array.from({length: 10}, (_, i) => `pilot-golfer-${i}`);
   const links = new Map();
-  const event = 87001;
   await db.connect();
   try {
     await db.query('BEGIN');
-    await db.query("INSERT INTO tournaments (id,name,status) VALUES ($1,'Local Pilot Open','upcoming')", [event]);
-    await db.query("INSERT INTO players(player_id,name) SELECT id,id FROM unnest($1::text[]) id", [players]);
-    await db.query("INSERT INTO tournament_players(tournament_id,player_id,source_url) SELECT $1,id,'pilot fixture' FROM unnest($2::text[]) id", [event, players]);
-    await db.query('INSERT INTO ltg_schedule VALUES ($1,2096,1,1)', [event]);
-    await publish(db, event, players.map((player_id,i) => ({player_id,decimal:i+2})),
-      Object.fromEntries(players.map(id => [id,'2096-01-01T10:00:00Z'])));
+    const opens = '2096-01-01T10:00:00Z';
+    const intake = {
+      event: {name:'Local Pilot Open',source:'disposable fixture',opens},
+      golfers: players.map((id,index) => ({id,name:id,winOdds:index+2,teeTime:opens}))
+    };
+    const {id:event,count} = await preparePilotEvent(db,intake);
+    assert.equal(count,10);
+    await assert.rejects(preparePilotEvent(db,intake), /already registered/);
 
     const origin = new URL('https://pilot.example.invalid');
     const session = pilotSession(origin);
@@ -47,6 +49,7 @@ test('ten invited managers play a disposable pilot event', {
       send: async (email,url) => { links.set(email,new URL(url)); return {ok:true}; }
     });
     await app.register(buildLeaderboardRoutes, {prefix:'/api'});
+    await app.register(tournament, {prefix:'/api'});
     const post = (url,payload,headers) => app.inject({method:'POST',url:'/api/'+url,payload,headers});
     assert.equal((await app.inject('/api/seasons')).statusCode,401);
     assert.equal((await app.inject('/')).headers.location,'/auth/login');
@@ -74,6 +77,13 @@ test('ten invited managers play a disposable pilot event', {
       managerHeaders = headers;
       assert.equal((await app.inject({url:'/api/me',headers})).statusCode,200);
       assert.equal((await app.inject({url:'/api/me',headers:{authorization:'Bearer '+verified.json().token}})).statusCode,401);
+      if (index === 0) {
+        const research = (await app.inject({url:`/api/tournament/${event}/research`,headers})).json();
+        assert.equal(research.submission_enabled,true);
+        assert.equal(research.meta.name,'Local Pilot Open');
+        assert.equal(research.player_form.length,10);
+        assert.deepEqual(['A','B','C'].map(tier => research.player_form.filter(p => p.tier === tier).length), [3,4,3]);
+      }
       assert.equal((await post(`team/${event}/join`,{},headers)).statusCode,200);
       const team = (await app.inject({url:`/api/team/${event}`,headers})).json();
       const sequence = index % 2 ? [1,4,6,8] : [0,3,5,7];
