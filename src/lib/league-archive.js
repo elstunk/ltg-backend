@@ -57,7 +57,22 @@ export function prepareArchive(body, members) {
     if (!text(row?.name) || !cents(row.cents)) return null;
     awards.push({ name:row.name, cents:row.cents });
   }
-  return { snapshotDate, teams:linkArchiveTeams(teams,members), salmonHallOfFame, draftValues, awards };
+  const results = [];
+  const resultKeys = new Set();
+  if (!Array.isArray(body.results ?? []) || (body.results?.length ?? 0) > 500) return null;
+  for (const row of body.results ?? []) {
+    if (!text(row?.name) || !text(row.winner) || !date(row.date) || !cents(row.payoutCents) ||
+      !['event','segment','award'].includes(row.kind) || typeof row.major !== 'boolean' ||
+      (row.kind === 'award' ? row.segment !== null : ![1,2,3].includes(row.segment)) ||
+      (row.major && row.kind !== 'event')) return null;
+    const key = [row.date, nameKey(row.name), row.kind].join('|');
+    if (resultKeys.has(key)) return null;
+    resultKeys.add(key);
+    const { name, winner, date:playedOn, payoutCents, kind, segment, major } = row;
+    results.push({ name, winner, date:playedOn, payoutCents, kind, segment, major });
+  }
+  results.sort((a,b) => a.date.localeCompare(b.date));
+  return { snapshotDate, teams:linkArchiveTeams(teams,members), salmonHallOfFame, draftValues, awards, results };
 }
 
 // Exact names can resolve records for managers who joined after the import.

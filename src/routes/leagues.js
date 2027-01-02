@@ -56,7 +56,8 @@ export function registerLeagues(app, account) {
     const archive = await archiveFor(league.id);
     if (!archive) return { archive:null };
     const teams = linkArchiveTeams(archive.teams, await memberTeams(league.id));
-    return { archive:{ snapshotDate:archive.snapshotDate, teams, salmonHallOfFame:archive.salmonHallOfFame } };
+    return { archive:{ snapshotDate:archive.snapshotDate, teams,
+      salmonHallOfFame:archive.salmonHallOfFame, results:archive.results ?? [] } };
   });
 
   app.put('/leagues/:leagueId/history', {bodyLimit:128 * 1024}, async (req, reply) => {
@@ -196,8 +197,13 @@ export function registerLeagues(app, account) {
     [league.id,season]);
     const events = rows.map(({tournament_id,segment,name,status,starts_at,finishes}) =>
       ({id:tournament_id,segment,name,status,startsAt:starts_at,final:Boolean(finishes)}));
+    const archive = league.has_history ? await archiveFor(league.id) : null;
+    const archiveTeams = archive ? linkArchiveTeams(archive.teams,teams)
+      .map(({team, manager, active, memberId}, index) => ({team, manager, active, memberId, record:index+1}))
+      .filter(row => row.active && row.memberId === null) : [];
     const {user_id,...summary} = league;
-    return {...summary,teams,seasons,season,events,boards:standings(rows)};
+    if (archive) reply.header('Cache-Control', 'private, no-store');
+    return {...summary,teams,archiveTeams,seasons,season,events,boards:standings(rows)};
   });
 
   app.get('/leagues/:leagueId/settings', async (req, reply) => {
@@ -297,8 +303,9 @@ export function registerLeagues(app, account) {
     const career = archive && linkArchiveTeams(archive.teams, await memberTeams(league.id))
       .find(row => row.memberId === team.id);
     if (archive) reply.header('Cache-Control', 'private, no-store');
+    const historicalResults = career ? (archive.results ?? []).filter(result => result.winner === career.manager) : [];
     return {id:team.id,name:team.team_name,leagueName:league.name,own,entries:leagueTeamHistory(rows),
-      career:career ? {...career,snapshotDate:archive.snapshotDate} : null, hasHistory:league.has_history};
+      career:career ? {...career,snapshotDate:archive.snapshotDate} : null, historicalResults, hasHistory:league.has_history};
   });
 
   app.patch('/leagues/:leagueId/teams/:teamId', async (req, reply) => {

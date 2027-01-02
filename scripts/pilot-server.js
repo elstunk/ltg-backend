@@ -46,7 +46,7 @@ for (const name of await readdir(join(dist,'assets'))) {
 }
 app.setNotFoundHandler((req, reply) => {
   const path = req.url.split('?')[0];
-  if (req.method === 'GET' && (path === '/' || /^\/(season|leagues(?:\/new|\/\d+(?:\/(?:settings|history|finance)|\/teams\/\d+)?)?|research\/[^/]+|lineup\/[^/]+|leaderboard\/[^/]+|auth\/(login|verify))$/.test(path)))
+  if (req.method === 'GET' && (path === '/' || /^\/(season|rules|leagues(?:\/new|\/\d+(?:\/(?:settings|finance|rules)|\/history(?:\/teams\/\d+)?|\/teams\/\d+)?)?|research\/[^/]+|lineup\/[^/]+|leaderboard\/[^/]+|auth\/(login|verify))$/.test(path)))
     return reply.type('text/html').send(index);
   return reply.code(404).send({error:'Not found'});
 });

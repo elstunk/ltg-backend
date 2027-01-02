@@ -201,3 +201,12 @@ league event at first selection. Clear an amount to represent an unset
 price. A zero amount is valid. Changing a selected event's value requires
 commissioner access and is available until first tee. No payments, balances,
 fee collection or automatic payout calculations are implemented.
+
+### Historical roster and results rehearsal
+
+The 2026 Career Record rows are stored as dated historical outcomes with the
+workbook winner, payout and category. These rows do not create tournament
+scores or schedule entries. Populate the private league's team section using
+active but unlinked workbook records. Unlinked teams have archive pages without
+memberships, invitations, emails or phone numbers. When a manager joins under
+a matching team name, the archive record can link to the signed-in team.

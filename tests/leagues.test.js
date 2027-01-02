@@ -54,7 +54,10 @@ test('league creation, private invitations, tournament selection and team golfer
     assert.equal(joined.statusCode,201);
     const career = {manager:'Manager',team:'The Pines',active:true,tournaments:70,tournamentWins:12.5,
       turkey:1,carp:0,finalGroup:11.25,phone:'ignored'};
-    const archive = {snapshotDate:'2026-12-30',teams:[career],
+    const unjoined = {manager:'Future Manager',team:'Future Club',active:true,tournaments:70};
+    const archivedEvent = {name:'Historic Open',winner:'Manager',date:'2026-04-12',payoutCents:12300,
+      kind:'event',segment:2,major:true};
+    const archive = {snapshotDate:'2026-12-30',teams:[career,unjoined],results:[archivedEvent],
       salmonHallOfFame:[{manager:'Manager',status:'Record',tournaments:20}],
       draftValues:[{espnId:'123',name:'League Open',segment:1,valueCents:1000,sourceEvent:'Prior Open',sourceCents:1000}]};
     assert.equal((await request('PUT',path+'/history',1,archive)).statusCode,403);
@@ -66,6 +69,7 @@ test('league creation, private invitations, tournament selection and team golfer
     assert.equal(record.json().archive.teams[0].memberId,joined.json().id);
     assert.equal(record.json().archive.teams[0].tournamentWins,12.5);
     assert.equal('phone' in record.json().archive.teams[0],false);
+    assert.deepEqual(record.json().archive.results,[archivedEvent]);
     assert.equal((await request('PATCH',path+'/finance',0,{buyInCents:25000})).statusCode,200);
     const draft = path+'/finance/draft/123';
     assert.equal((await request('PATCH',draft,1,{valueCents:4400})).statusCode,403);
@@ -79,6 +83,9 @@ test('league creation, private invitations, tournament selection and team golfer
     assert.equal((await request('GET',path+'/finance',2)).statusCode,404);
     const first = (await request('GET',path,0)).json();
     assert.equal(first.teams.length,2);
+    assert.deepEqual(first.archiveTeams,[{
+      team:'Future Club',manager:'Future Manager',active:true,memberId:null,record:2
+    }]);
     assert.deepEqual(first.events,[]);
     assert(!JSON.stringify(first).includes('@'));
     assert.equal((await request('GET',path+'/settings',1)).statusCode,403);
@@ -112,6 +119,7 @@ test('league creation, private invitations, tournament selection and team golfer
     const teamPath = path+'/teams/'+joined.json().id;
     assert.equal((await request('PATCH',teamPath,1,{name:'Renamed Pines'})).statusCode,200);
     assert.equal((await request('GET',teamPath,0)).json().career.finalGroup,11.25);
+    assert.deepEqual((await request('GET',teamPath,0)).json().historicalResults,[archivedEvent]);
     const history = '/team/golfers/league-0/history';
     assert.equal((await request('GET',history,null)).statusCode,401);
     assert.deepEqual((await request('GET',history,1)).json().events,[]);
