@@ -8,12 +8,25 @@ import { scoreTeamGolfers, scoreTeams } from '../src/lib/scoring.js';
 import { publish } from '../src/lib/field.js';
 import { practiceTiers } from '../src/lib/practice.js';
 import { practiceFixture } from './practice-fixture.js';
+import { openingRoundBenchReport } from '../src/lib/league-stats.js';
 
 const roster = ['league-0','league-1','league-3','league-4','league-5','league-6','league-7','league-8'];
 const starters = ['league-0','league-3','league-4','league-7'];
 const regulation = [{ 'league-0':63,'league-1':60 },{ 'league-1':60 }];
 const finishes = { 'league-0':1, 'league-1':2 };
 const lineup = {id:1,roster,captain:roster[0],starters:{1:starters,2:['league-1',...starters.slice(1)]}};
+
+test('opening round bench report only compares eligible same-tier golfers and retains the captain', () => {
+  const team = {...lineup,roster:[
+    {id:'league-0',name:'Captain',tier:'A'},
+    {id:'league-1',name:'Bench A',tier:'A'},
+    {id:'league-5',name:'Bench B',tier:'B'}
+  ]};
+  const scores = [{'league-0':63,'league-1':61,'league-5':60}];
+  assert.deepEqual(openingRoundBenchReport(team,scores),{incoming:'Bench A',outgoing:'Captain',gain:0.5});
+  assert.equal(openingRoundBenchReport({...team,exhausted:['league-1']},scores),null);
+  assert.equal(openingRoundBenchReport({...team,withdrawn:['league-1']},scores),null);
+});
 
 test('golfer history reconciles captain and bench finish credits to the scoring engine', () => {
   const details = scoreTeamGolfers(lineup,regulation,finishes);
@@ -267,6 +280,10 @@ test('league creation, private invitations, tournament selection and team golfer
     assert.equal(compared.teams[0].rank,1);
     assert.deepEqual(compared.teams[0].daily,[17.5,20]);
     assert.equal(compared.teams[0].bonus,35);
+    assert.equal(compared.teams[0].captainPoints,42.5);
+    assert.equal('openingRoundBench' in compared,false);
+    assert.deepEqual((await request('GET',comparison,1)).json().openingRoundBench,
+      {incoming:'league-1',outgoing:'league-0',gain:2.5});
     assert.deepEqual(compared.teams[0].roster.find(row=>row.id==='league-0'),{
       id:'league-0',name:'league-0',tier:'A',captain:true,starter:false,points:42.5,daily:[17.5,0],bonus:25,
       rounds:[{strokes:63,started:true},{strokes:null,started:false}]

@@ -1,4 +1,4 @@
-import { leagueTeamHistory } from '../lib/league-stats.js';
+import { leagueTeamHistory, openingRoundBenchReport } from '../lib/league-stats.js';
 import { standings } from '../lib/season.js';
 import { cents, linkArchiveTeams, prepareArchive } from '../lib/league-archive.js';
 import { registerPractice } from './practice.js';
@@ -147,7 +147,14 @@ export function registerLeagues(app, account, oneDrive = null) {
     const summary = {name:event.name, revealed:event.revealed, round:event.round_no,
       scoredRounds:event.regulation?.length ?? 0, final:Boolean(event.finishes), ownTeamId:league.team_id};
     if (!event.revealed) return {...summary,teams:[]};
-    const {rows} = await db.query(`SELECT lm.id,lm.team_name,m.roster AS ids,m.starters,m.captain,
+    const {rows} = await db.query(`SELECT lm.id,lm.team_name,m.roster AS ids,m.starters,m.captain,f.withdrawn,
+        CASE WHEN lm.id=$3 AND $4 THEN ARRAY(
+          SELECT u.player_id FROM ltg_schedule s JOIN ltg_starts u ON u.season=s.season AND u.segment=s.segment
+          JOIN ltg_fields prior ON prior.tournament_id=u.tournament_id
+          WHERE s.tournament_id=e.tournament_id AND u.user_id=m.user_id AND u.player_id=ANY(m.roster)
+            AND prior.starts_at<f.starts_at
+          GROUP BY u.player_id HAVING count(*)>=3
+        ) END AS exhausted,
         (SELECT jsonb_agg(jsonb_build_object('id',p.player_id,'name',p.name,'tier',f.tiers->>p.player_id)
           ORDER BY p.name) FROM players p WHERE p.player_id=ANY(m.roster)) AS roster
       FROM ltg_league_events e JOIN ltg_fields f ON f.tournament_id=e.tournament_id
@@ -155,7 +162,7 @@ export function registerLeagues(app, account, oneDrive = null) {
       JOIN ltg_league_members lm ON lm.league_id=e.league_id AND lm.user_id=m.user_id
         AND lm.joined_at<=f.starts_at
       WHERE e.league_id=$1 AND e.tournament_id=$2 AND e.enabled AND f.starts_at<=clock_timestamp()
-      ORDER BY lm.team_name,lm.id`, [league.id,event.id]);
+      ORDER BY lm.team_name,lm.id`, [league.id,event.id,league.team_id,summary.final]);
     const scored = rows.map(row => ({row, score:summary.scoredRounds ? scoreTeamGolfers({
       id:row.id, roster:row.ids, captain:row.captain, starters:row.starters
     }, event.regulation, event.finishes, {includeDaily:true}) : null}));
@@ -167,6 +174,7 @@ export function registerLeagues(app, account, oneDrive = null) {
       const starters = row.starters[latest] ?? [];
       const byGolfer = new Map(score?.golfers.map(golfer => [golfer.id,golfer]));
       return {id:row.id,name:row.team_name,total:score?.result.total ?? null,
+        captainPoints:score?.result.captain_points ?? null,
         rank:ranks.get(row.id) ?? null,daily:score?.result.daily ?? [],bonus:event.finishes ? score?.result.bonus ?? null : null,
         roster:(row.roster ?? []).map(golfer => {
           const earned = byGolfer.get(golfer.id);
@@ -175,7 +183,9 @@ export function registerLeagues(app, account, oneDrive = null) {
             bonus:event.finishes ? earned?.finishBonus ?? null : null};
         })};
     });
-    return {...summary,teams};
+    const own = rows.find(row => row.id === league.team_id);
+    return {...summary,teams, ...(own && summary.final ?
+      { openingRoundBench:openingRoundBenchReport(own,event.regulation) } : {})};
   });
 
   app.get('/leagues/:leagueId/history', async (req, reply) => {
@@ -335,8 +345,20 @@ export function registerLeagues(app, account, oneDrive = null) {
     const {rows:[{has_practice}]} = await db.query(
       'SELECT EXISTS(SELECT 1 FROM ltg_practice_events WHERE league_id=$1) AS has_practice',[league.id]);
     const {user_id,...summary} = league;
+    let winRuns = new Map();
+    const boards = standings(rows, (event, results, entries) => {
+      if (Date.parse(event.starts_at) > Date.now()) return;
+      const advancing = new Map();
+      for (const result of results) {
+        if (result.rank !== 1) break;
+        const manager = entries.get(result.entry_id).manager;
+        advancing.set(manager, ((winRuns.get(manager) ?? 0) + 1) % 3);
+      }
+      if (advancing.size) winRuns = advancing;
+    });
+    const turkeyWatch = teams.filter(team => winRuns.get(team.id) === 2).map(team => team.team_name);
     if (archive) reply.header('Cache-Control', 'private, no-store');
-    return {...summary,has_practice,teams,archiveTeams,seasons,season,events,boards:standings(rows)};
+    return {...summary,has_practice,teams,archiveTeams,seasons,season,events,boards,turkeyWatch};
   });
 
   app.get('/leagues/:leagueId/settings', async (req, reply) => {

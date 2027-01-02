@@ -36,12 +36,14 @@ export async function schedule(db, season, segments) {
     [season,JSON.stringify(slots)]);
 }
 
-export function standings(events) {
+export function standings(events, onFinal) {
   const managers = new Map();
   for (const event of events) {
     if (!event.finishes) continue;
     const teams = new Map(event.teams.map(t => [t.id,t]));
-    for (const result of scoreTeams(event.teams,event.regulation,event.finishes)) {
+    const results = scoreTeams(event.teams,event.regulation,event.finishes);
+    onFinal?.(event,results,teams);
+    for (const result of results) {
       const manager = teams.get(result.entry_id).manager;
       if (!managers.has(manager)) managers.set(manager,[[],[],[]]);
       managers.get(manager)[event.segment-1].push(result.total);
