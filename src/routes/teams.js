@@ -1,10 +1,11 @@
 import { availability } from '../lib/season.js';
 import { current, validate } from '../lib/rosters.js';
 import { scoreHistoryGolfers } from '../lib/league-stats.js';
+import { scoreTeamGolfers } from '../lib/scoring.js';
 
 export function registerTeams(app, account) {
   const db = app.pg.pool;
-  async function find(req, reply) {
+  async function find(req, reply, includeScores = false) {
     const user = await account(req);
     if (!user) {
       reply.code(401).send({ error: 'Sign in required' });
@@ -16,16 +17,25 @@ export function registerTeams(app, account) {
       return null;
     }
     const { rows } = await db.query(`SELECT m.*, f.*, t.status, clock_timestamp() AS checked_at
+      ${includeScores ? ', r.regulation, r.finishes' : ''}
       FROM ltg_teams m JOIN ltg_fields f USING(tournament_id)
       JOIN tournaments t ON t.id=m.tournament_id
+      ${includeScores ? 'LEFT JOIN ltg_results r ON r.tournament_id=m.tournament_id AND m.version>0' : ''}
       WHERE m.tournament_id=$1 AND m.user_id=$2`, [id,user.id]);
     if (!rows.length) reply.code(409).send({ error: 'No active team. Draft retained.' });
     return rows[0];
   }
   app.get('/team/:id', async (req,reply) => {
-    const team = await find(req,reply);
+    const team = await find(req,reply,true);
     if (!team) return reply;
-    return { ...current(team, Date.parse(team.checked_at)), ...await availability(db,team) };
+    const golferScores = team.regulation?.length ? scoreTeamGolfers({
+      id:team.id, roster:team.roster, starters:team.starters, captain:team.captain
+    }, team.regulation, team.finishes, {includeDaily:true}).golfers.map(golfer => ({
+      id:golfer.id, daily:golfer.daily, rounds:golfer.rounds, points:golfer.points,
+      bonus:team.finishes ? golfer.finishBonus : null
+    })) : [];
+    reply.header('Cache-Control', 'private, no-store');
+    return { ...current(team, Date.parse(team.checked_at)), ...await availability(db,team), golferScores };
   });
   app.get('/team/golfers/:playerId/history', async (req, reply) => {
     const user = await account(req);

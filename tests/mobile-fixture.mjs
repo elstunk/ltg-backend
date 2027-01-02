@@ -56,6 +56,7 @@ try {
       await db.query(`UPDATE ltg_fields SET starts_at=now()-interval '1 minute',
         tee_times=tee_times || '{"fixture0":"2020-01-01T00:00:00Z"}',revision=revision+1 WHERE tournament_id=1`);
     } else if (cmd==='advance') {
+      await publishResults(db,1,[{fixture0:63,fixture2:60}]);
       assert.equal(await confirmCut(db,1,[ids[3]],1),true);
       assert.equal(await confirmCut(db,1,[ids[3]],1),false);
       const { fixture3: omitted, ...nextTimes } = times;
