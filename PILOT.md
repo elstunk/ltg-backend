@@ -59,10 +59,11 @@ OneDrive root, and generate a stable 32-byte base64 key for
 then connects the owning Microsoft account from League settings.
 
 League stats and team pages check for changed workbook versions when opened.
-For updates while the service is idle, configure a scheduler to send a
-`POST /pilot/onedrive/refresh` request with
-`Authorization: Bearer <LTG_ONEDRIVE_SYNC_KEY>`. Set a separate random key
-for that endpoint. This request returns no workbook or league data. The
+The pilot also starts a check on boot and checks hourly while the service is
+running. An hourly scheduled request to `GET /pilot/health` wakes the pilot
+after idle periods. The health route returns only readiness. The
+authenticated `POST /pilot/onedrive/refresh` route remains available for
+operators with the separate `LTG_ONEDRIVE_SYNC_KEY`. The
 application checks at most once per five minutes in the background and keeps
 the last complete snapshot if a download fails or a workbook save is in
 progress. Verify the last successful sync in Commissioner settings. To roll

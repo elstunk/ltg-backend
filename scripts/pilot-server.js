@@ -35,6 +35,15 @@ if (driveConfig?.syncKey) {
     return reply.code(204).send();
   });
 }
+if (oneDrive) {
+  let interval;
+  const refreshCareer = () => { void oneDrive.refresh(driveConfig.leagueId).catch(() => {}); };
+  app.addHook('onListen', async () => {
+    refreshCareer();
+    interval = setInterval(refreshCareer, 60 * 60 * 1000).unref();
+  });
+  app.addHook('onClose', async () => clearInterval(interval));
+}
 app.get('/pilot/health', async (_, reply) => {
   try {
     await pool.query('SELECT 1 FROM ltg_schedule LIMIT 1');

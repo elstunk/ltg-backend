@@ -1,6 +1,6 @@
 # LumberTier decision log · 2026-12-30
 
-## Authority and audit
+## Historical audit · December 2026
 
 The owner requires preservation of existing mechanics and prohibits speculative rules. No owner-approved scoring specification or worked results were found in either repository. Both AGENTS files agree (backend f578295, frontend 0ac9013). Keep this distinction when extending the product.
 
@@ -12,14 +12,14 @@ The owner requires preservation of existing mechanics and prohibits speculative 
 | Frontend be082b0, LineupBuilder and research pages | One choice per displayed tier. A–D order, U fallback. Last-eight average, last-four trend, cuts and top-10/25 columns. | No definition of official tiers, U eligibility, form windows or weighting. Inactive app/lineup uses an array example. Active Vite code uses a map. |
 | Frontend 2a9c5d and current Leaderboard | Rank ascending, signed totals, zero displayed as E, tiebreaker column and optional 60-second refresh. | Display behavior does not define rank calculation. |
 
-## Reversible implementation decisions
+## Historical implementation · superseded where the current rules differ
 
 - PR 2 incorporates backend PR 1 through da5d069 so the handoff branch includes its database, schedule and research dependencies. Do not independently replay those migrations or treat the two PRs as separate installations.
 - Store optional supplied tiers on tournament membership. No automatic tier generation. Unassigned fields remain read-only. Fully tiered fields allow local drafts. The server advertises submission_enabled=false. Authenticated, structurally valid submissions return 409 and never write entries. Invalid picks return 400 and anonymous attempts return 401. No guest fallback.
 - The newest fantasy snapshot by updated_at then ID supplies ranks and totals. Only entries with entry_id are eligible for display. Unrecognized golfer snapshots return 503. Public names exclude emails. No snapshot yields an empty board. No calculation or live feed is implied.
 - Auth uses random single-use links and revocable seven-day bearer sessions. Only digests are stored for tokens. Default link lifetime is 30 minutes. Request limits are one link per address per minute and ten attempts per process per source IP per minute. Validate proxy behavior, retention, browser token storage and sender configuration before rollout. No real email sent in tests.
 
-## Open owner decisions
+## Historical questions
 
 Recover the latest rules chat or obtain an approved example tournament with player tiers, picks, raw results, expected totals and ranks. Include tie, cut, WD and DQ cases. Confirm tier construction and picks, eligibility, entry count, lock and edit times, payout rules if applicable, and visibility of picks before publication. Confirm permitted data use. Record the approving source and add fixtures before enabling writes or score calculation.
 
@@ -97,13 +97,18 @@ Research calendar inclusion does not enroll an event in LTG.
 ## The Lumber Yard career records
 
 The commissioner confirmed that a Turkey is three consecutive tournament
-wins. A Carp is a full season without a tournament win. These are league
-traditions. The initial career archive uses the workbook values for both
-and for Final Group. It does not calculate new awards from current results.
+wins. A Carp is a completed season the manager played from the start without
+a tournament win. The Salmon Hall of Fame preserves published records and
+tracks active and completed winless streaks from Career Record.
+
+The Power ranking replaces the old Final Group formula. The default lookback
+is 24 months with a 12-month recency half-life. It applies a capped adjustment
+for tournament payouts and a stabilizer for small samples. A rating of 100
+is the league benchmark. These figures describe career and recent performance.
 
 The Lumber Yard buy-in is $250 per manager. Tournament dollar values are
-commissioner settings and do not affect fantasy points, golfer use or
-standings. The 2027 draft values use verified matches to 2026 workbook
+commissioner settings. Fantasy points, golfer use and standings follow the
+competition rules above. The 2027 draft values use verified matches to 2026 workbook
 payouts. Leave unmatched events unset. The schedule remains unpublished.
 
 ## Archived Yahoo Fantasy Golf reference

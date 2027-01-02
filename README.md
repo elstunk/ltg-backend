@@ -1,16 +1,13 @@
 # LTG Backend
 
-## Setup
-1. Copy `.env.example` to `.env` and fill values (`DATABASE_URL`, etc.)
-2. Install deps: `npm install`
+## Local setup
 
-## Run
-- Local: `npm run dev`
-- Seed DB: `npm run seed`
-- Dev reset (temporary): `/api/admin/reset?token=ADMIN_TOKEN`
+1. Copy `.env.example` to `.env` and use a disposable development database.
+2. Install locked dependencies with `npm ci`.
+3. Apply `npm run migrate`, then start the server with `npm run dev`.
 
-## Deploy
-Push to `main` — Render auto-deploys.
+Use the [pilot runbook](PILOT.md) for staging setup and verification. Keep
+application changes on a draft branch until the owner approves release.
 ## Fresh PostgreSQL setup without sample data
 
 Use a new empty database. For Neon, use the direct connection URL with TLS enabled
