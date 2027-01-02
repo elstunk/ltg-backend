@@ -1,5 +1,6 @@
 import { leagueTeamHistory } from '../lib/league-stats.js';
 import { standings } from '../lib/season.js';
+import { cents, linkArchiveTeams, prepareArchive } from '../lib/league-archive.js';
 
 const id = value => /^[1-9]\d{0,9}$/.test(value) && Number(value) <= 2147483647;
 const clean = value => typeof value === 'string' ? value.trim() : '';
@@ -21,7 +22,8 @@ export function registerLeagues(app, account) {
     const user = await userFor(req, reply);
     if (!user) return;
     if (!id(req.params.leagueId)) return void unavailable(reply);
-    const {rows:[league]} = await db.query(`SELECT l.id,l.name,l.announcement,l.invitations_open,
+    const {rows:[league]} = await db.query(`SELECT l.id,l.name,l.announcement,l.invitations_open,l.buy_in_cents,
+        EXISTS (SELECT 1 FROM ltg_league_archives a WHERE a.league_id=l.id) AS has_history,
         l.commissioner_id=$2 AS commissioner,m.id AS team_id,m.user_id
       FROM ltg_leagues l JOIN ltg_league_members m ON m.league_id=l.id
       WHERE l.id=$1 AND m.user_id=$2`, [req.params.leagueId,user.id]);
@@ -35,6 +37,90 @@ export function registerLeagues(app, account) {
     if (!league.commissioner) return void reply.code(403).send({error:'Commissioner access required'});
     return league;
   }
+
+  async function memberTeams(leagueId) {
+    const {rows} = await db.query(`SELECT id,team_name FROM ltg_league_members
+      WHERE league_id=$1 ORDER BY team_name,id`, [leagueId]);
+    return rows;
+  }
+
+  async function archiveFor(leagueId) {
+    const {rows:[row]} = await db.query('SELECT snapshot FROM ltg_league_archives WHERE league_id=$1', [leagueId]);
+    return row?.snapshot;
+  }
+
+  app.get('/leagues/:leagueId/history', async (req, reply) => {
+    const league = await membership(req, reply);
+    if (!league) return reply;
+    reply.header('Cache-Control', 'private, no-store');
+    const archive = await archiveFor(league.id);
+    if (!archive) return { archive:null };
+    const teams = linkArchiveTeams(archive.teams, await memberTeams(league.id));
+    return { archive:{ snapshotDate:archive.snapshotDate, teams, salmonHallOfFame:archive.salmonHallOfFame } };
+  });
+
+  app.put('/leagues/:leagueId/history', {bodyLimit:128 * 1024}, async (req, reply) => {
+    const league = await commissionerFor(req, reply);
+    if (!league) return reply;
+    const archive = prepareArchive(req.body, await memberTeams(league.id));
+    if (!archive) return bad(reply, 'Check the archive file, dates, amounts and team links');
+    await db.query(`INSERT INTO ltg_league_archives(league_id,snapshot) VALUES ($1,$2)
+      ON CONFLICT (league_id) DO UPDATE SET snapshot=excluded.snapshot`, [league.id,archive]);
+    return {ok:true};
+  });
+
+  app.get('/leagues/:leagueId/finance', async (req, reply) => {
+    const league = await membership(req, reply);
+    if (!league) return reply;
+    reply.header('Cache-Control', 'private, no-store');
+    const archive = await archiveFor(league.id);
+    const {rows:events} = await db.query(`SELECT t.id,t.name,s.season,s.segment,e.value_cents AS "valueCents",
+        t.status='upcoming' AND COALESCE(f.starts_at,t.start_date::timestamptz)>clock_timestamp() AS editable
+      FROM ltg_league_events e JOIN ltg_schedule s USING(tournament_id)
+      JOIN tournaments t ON t.id=e.tournament_id LEFT JOIN ltg_fields f ON f.tournament_id=t.id
+      WHERE e.league_id=$1 AND e.enabled ORDER BY s.season DESC,s.segment,s.slot`,[league.id]);
+    return { buyInCents:league.buy_in_cents, draftValues:archive?.draftValues ?? [],
+      awards:archive?.awards ?? [], events };
+  });
+
+  app.patch('/leagues/:leagueId/finance', async (req, reply) => {
+    const league = await commissionerFor(req, reply);
+    if (!league) return reply;
+    const value = req.body?.buyInCents;
+    if (value !== null && !cents(value)) return bad(reply,'Enter a valid buy-in');
+    await db.query('UPDATE ltg_leagues SET buy_in_cents=$1 WHERE id=$2',[value,league.id]);
+    return {ok:true};
+  });
+
+  app.patch('/leagues/:leagueId/finance/draft/:espnId', async (req, reply) => {
+    const league = await commissionerFor(req, reply);
+    if (!league) return reply;
+    const { espnId } = req.params;
+    const value = req.body?.valueCents;
+    if (!/^\d{1,16}$/.test(espnId) || (value !== null && !cents(value)))
+      return bad(reply,'Enter a valid tournament value');
+    const {rowCount} = await db.query(`UPDATE ltg_league_archives a SET snapshot=jsonb_set(snapshot,ARRAY[
+        'draftValues', (SELECT (ordinality-1)::text
+          FROM jsonb_array_elements(snapshot->'draftValues') WITH ORDINALITY AS rows(item,ordinality)
+          WHERE item->>'espnId'=$2), 'valueCents'], $3::jsonb)
+      WHERE league_id=$1 AND EXISTS (
+        SELECT FROM jsonb_array_elements(snapshot->'draftValues') item WHERE item->>'espnId'=$2
+      )`,[league.id,espnId,JSON.stringify(value)]);
+    return rowCount ? {ok:true} : unavailable(reply);
+  });
+
+  app.patch('/leagues/:leagueId/finance/events/:eventId', async (req, reply) => {
+    const league = await commissionerFor(req, reply);
+    if (!league) return reply;
+    const value = req.body?.valueCents;
+    if (!id(req.params.eventId) || (value !== null && !cents(value))) return bad(reply,'Enter a valid tournament value');
+    const {rowCount} = await db.query(`UPDATE ltg_league_events e SET value_cents=$3 FROM tournaments t
+      LEFT JOIN ltg_fields f ON f.tournament_id=t.id
+      WHERE e.league_id=$1 AND e.tournament_id=$2 AND t.id=e.tournament_id AND e.enabled
+        AND t.status='upcoming' AND COALESCE(f.starts_at,t.start_date::timestamptz)>clock_timestamp()`,
+    [league.id,req.params.eventId,value]);
+    return rowCount ? {ok:true} : reply.code(409).send({error:'This tournament has started or is unavailable'});
+  });
 
   app.get('/leagues', async (req, reply) => {
     const user = await userFor(req, reply);
@@ -130,7 +216,8 @@ export function registerLeagues(app, account) {
       LEFT JOIN ltg_league_events e ON e.tournament_id=t.id AND e.league_id=$1
       WHERE (t.status='upcoming' AND COALESCE(f.starts_at,t.start_date::timestamptz)>clock_timestamp()) OR e.enabled
       ORDER BY s.season DESC,s.segment,s.slot`, [league.id]);
-    return {name:league.name, announcement:league.announcement, invitations_open:league.invitations_open, invitations, events};
+    return {name:league.name, announcement:league.announcement, invitations_open:league.invitations_open, invitations, events,
+      teams:await memberTeams(league.id)};
   });
 
   app.patch('/leagues/:leagueId/settings', async (req, reply) => {
@@ -151,8 +238,11 @@ export function registerLeagues(app, account) {
     if (!league) return reply;
     const enabled = req.body?.enabled;
     if (!id(req.params.eventId) || typeof enabled !== 'boolean') return bad(reply,'Choose a tournament');
-    const {rowCount} = await db.query(`INSERT INTO ltg_league_events(league_id,tournament_id,enabled)
-      SELECT $1,t.id,$3 FROM tournaments t JOIN ltg_schedule s ON s.tournament_id=t.id
+    const {rowCount} = await db.query(`INSERT INTO ltg_league_events(league_id,tournament_id,enabled,value_cents)
+      SELECT $1,t.id,$3,(SELECT (item->>'valueCents')::integer
+        FROM ltg_league_archives a CROSS JOIN LATERAL jsonb_array_elements(a.snapshot->'draftValues') item
+        WHERE a.league_id=$1 AND s.season=2027 AND item->>'espnId'=t.espn_id)
+      FROM tournaments t JOIN ltg_schedule s ON s.tournament_id=t.id
       LEFT JOIN ltg_fields f ON f.tournament_id=t.id
       WHERE t.id=$2 AND t.status='upcoming' AND COALESCE(f.starts_at,t.start_date::timestamptz)>clock_timestamp()
       ON CONFLICT(league_id,tournament_id) DO UPDATE SET enabled=excluded.enabled`,
@@ -203,7 +293,12 @@ export function registerLeagues(app, account) {
       LEFT JOIN players captain ON captain.player_id=m.captain
       WHERE m.user_id=$1 AND m.version>0 AND f.starts_at >= $2 AND ($3::boolean OR f.starts_at<=clock_timestamp())
       ORDER BY s.season DESC,s.segment DESC,s.slot DESC`, [team.user_id,team.joined_at,own,league.id]);
-    return {id:team.id,name:team.team_name,leagueName:league.name,own,entries:leagueTeamHistory(rows)};
+    const archive = league.has_history ? await archiveFor(league.id) : null;
+    const career = archive && linkArchiveTeams(archive.teams, await memberTeams(league.id))
+      .find(row => row.memberId === team.id);
+    if (archive) reply.header('Cache-Control', 'private, no-store');
+    return {id:team.id,name:team.team_name,leagueName:league.name,own,entries:leagueTeamHistory(rows),
+      career:career ? {...career,snapshotDate:archive.snapshotDate} : null, hasHistory:league.has_history};
   });
 
   app.patch('/leagues/:leagueId/teams/:teamId', async (req, reply) => {

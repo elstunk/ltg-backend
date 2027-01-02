@@ -93,3 +93,15 @@ James, omitting the four opposite-field events listed in the draft, and allowing
 11 events in Segment 3 for 2027. The 10-event maximum still applies to the other
 segments. The schedule remains unpublished.
 Research calendar inclusion does not enroll an event in LTG.
+
+## The Lumber Yard career records
+
+The commissioner confirmed that a Turkey is three consecutive tournament
+wins. A Carp is a full season without a tournament win. These are league
+traditions. The initial career archive uses the workbook values for both
+and for Final Group. It does not calculate new awards from current results.
+
+The Lumber Yard buy-in is $250 per manager. Tournament dollar values are
+commissioner settings and do not affect fantasy points, golfer use or
+standings. The 2027 draft values use verified matches to 2026 workbook
+payouts. Leave unmatched events unset. The schedule remains unpublished.

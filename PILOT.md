@@ -184,3 +184,20 @@ manager's finalized tournament contributions. The route serves private,
 non-cacheable data from the existing roster, withdrawal and scoring records.
 It needs no additional migration. Verify the 320px lineup flow with the
 matching frontend before a staging rollout.
+
+## Lumber History and Finance
+
+Apply the archive migration before deploying the matching frontend. Each
+archive belongs to one league. Only that league's members can read it and
+only its commissioner can replace the snapshot or set dollar values.
+Use a contact-free JSON export from the Career Record sheet and the
+Salmon Hall of Fame. Keep the populated export out of the public repositories.
+Attach career records to membership IDs when available. An exact active team
+name can match a later signup. Renaming a linked team preserves its career record.
+
+Historical awards are labeled by source year. Proposed tournament values
+by ESPN ID can be edited before schedule publication and are copied into the
+league event at first selection. Clear an amount to represent an unset
+price. A zero amount is valid. Changing a selected event's value requires
+commissioner access and is available until first tee. No payments, balances,
+fee collection or automatic payout calculations are implemented.

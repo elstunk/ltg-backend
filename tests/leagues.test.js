@@ -52,6 +52,31 @@ test('league creation, private invitations, tournament selection and team golfer
     assert.equal((await request('GET','/leagues',1)).json().invitations.length,1);
     const joined = await request('POST',path+'/join',1,{teamName:'The Pines'});
     assert.equal(joined.statusCode,201);
+    const career = {manager:'Manager',team:'The Pines',active:true,tournaments:70,tournamentWins:12.5,
+      turkey:1,carp:0,finalGroup:11.25,phone:'ignored'};
+    const archive = {snapshotDate:'2026-12-30',teams:[career],
+      salmonHallOfFame:[{manager:'Manager',status:'Record',tournaments:20}],
+      draftValues:[{espnId:'123',name:'League Open',segment:1,valueCents:1000,sourceEvent:'Prior Open',sourceCents:1000}]};
+    assert.equal((await request('PUT',path+'/history',1,archive)).statusCode,403);
+    assert.equal((await request('PUT',path+'/history',0,{...archive,teams:[{...career,memberId:99999}]})).statusCode,400);
+    assert.equal((await request('PUT',path+'/history',0,archive)).statusCode,200);
+    assert.equal((await request('GET',path+'/history',2)).statusCode,404);
+    const record = await request('GET',path+'/history',1);
+    assert.equal(record.headers['cache-control'],'private, no-store');
+    assert.equal(record.json().archive.teams[0].memberId,joined.json().id);
+    assert.equal(record.json().archive.teams[0].tournamentWins,12.5);
+    assert.equal('phone' in record.json().archive.teams[0],false);
+    assert.equal((await request('PATCH',path+'/finance',0,{buyInCents:25000})).statusCode,200);
+    const draft = path+'/finance/draft/123';
+    assert.equal((await request('PATCH',draft,1,{valueCents:4400})).statusCode,403);
+    assert.equal((await request('PATCH',draft,0,{valueCents:-1})).statusCode,400);
+    assert.equal((await request('PATCH',draft,0,{valueCents:1250})).statusCode,200);
+    const finance = await request('GET',path+'/finance',1);
+    assert.equal(finance.headers['cache-control'],'private, no-store');
+    assert.equal(finance.json().buyInCents,25000);
+    assert.equal(finance.json().draftValues[0].valueCents,1250);
+    assert.equal(finance.json().draftValues[0].sourceCents,1000);
+    assert.equal((await request('GET',path+'/finance',2)).statusCode,404);
     const first = (await request('GET',path,0)).json();
     assert.equal(first.teams.length,2);
     assert.deepEqual(first.events,[]);
@@ -59,7 +84,7 @@ test('league creation, private invitations, tournament selection and team golfer
     assert.equal((await request('GET',path+'/settings',1)).statusCode,403);
     await request('PATCH',path+'/settings',0,{name:'Pine League',announcement:'First tee soon',invitations_open:true});
 
-    const {rows:[{id:event}]} = await db.query("INSERT INTO tournaments(name,status) VALUES('League Open','upcoming') RETURNING id");
+    const {rows:[{id:event}]} = await db.query("INSERT INTO tournaments(name,status,espn_id) VALUES('League Open','upcoming','123') RETURNING id");
     const golfers = Array.from({length:10},(_,i)=>'league-'+i);
     for (const golfer of golfers) {
       await db.query('INSERT INTO players(player_id,name) VALUES ($1,$1)',[golfer]);
@@ -71,6 +96,12 @@ test('league creation, private invitations, tournament selection and team golfer
     const choose = path+'/tournaments/'+event;
     assert.equal((await request('PATCH',choose,1,{enabled:true})).statusCode,403);
     assert.equal((await request('PATCH',choose,0,{enabled:true})).statusCode,200);
+    const publishedValue = path+'/finance/events/'+event;
+    assert.equal((await request('PATCH',publishedValue,0,{valueCents:5300})).statusCode,200);
+    assert.equal((await request('GET',path+'/finance',1)).json().events[0].valueCents,5300);
+    assert.equal((await request('PATCH',choose,0,{enabled:false})).statusCode,200);
+    assert.equal((await request('PATCH',choose,0,{enabled:true})).statusCode,200);
+    assert.equal((await request('GET',path+'/finance',1)).json().events[0].valueCents,5300);
     const selected = (await request('GET',path,1)).json();
     assert.equal(selected.announcement,'First tee soon');
     assert.deepEqual(selected.events.map(row=>row.id),[event]);
@@ -79,6 +110,8 @@ test('league creation, private invitations, tournament selection and team golfer
       await db.query(`INSERT INTO ltg_teams(tournament_id,user_id,roster,starters,captain,version)
         VALUES ($1,$2,$3,$4,$5,1)`, [event,user.id,roster,JSON.stringify(lineup.starters),lineup.captain]);
     const teamPath = path+'/teams/'+joined.json().id;
+    assert.equal((await request('PATCH',teamPath,1,{name:'Renamed Pines'})).statusCode,200);
+    assert.equal((await request('GET',teamPath,0)).json().career.finalGroup,11.25);
     const history = '/team/golfers/league-0/history';
     assert.equal((await request('GET',history,null)).statusCode,401);
     assert.deepEqual((await request('GET',history,1)).json().events,[]);
@@ -92,6 +125,7 @@ test('league creation, private invitations, tournament selection and team golfer
     assert.equal('starters' in live,false);
     assert.deepEqual(live.golferResults,[]);
     assert.equal((await request('PATCH',choose,0,{enabled:false})).statusCode,409);
+    assert.equal((await request('PATCH',publishedValue,0,{valueCents:1})).statusCode,409);
 
     await db.query("UPDATE tournaments SET status='completed' WHERE id=$1",[event]);
     await db.query("INSERT INTO ltg_results(tournament_id,regulation,finishes) VALUES ($1,$2,$3)",
