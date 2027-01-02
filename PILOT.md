@@ -244,3 +244,18 @@ rosters only for members of that league and only after the tournament's
 first tee. It reuses the scoring engine for completed rounds and includes
 finish bonuses after official publication. Neither comparison writes picks
 or results.
+
+## League community
+
+Apply migration `20270112_league_community.sql` only to the isolated staging
+database for the pilot. It adds a league message table and an optional logo
+column. Members can read and post messages in their own league. The server
+attributes each post to the signed-in member, lists 20 posts at a time and
+deduplicates submission retries. Each manager can save a 96-by-96 PNG logo
+for their own team. The browser converts the original image before upload.
+
+The golf headlines endpoint reads ESPN's public PGA news feed and caches up
+to three story links. It sends no account or league data to ESPN. If the
+feed is unavailable, the page keeps its links to ESPN and the official X
+accounts. Roll back by restoring the previous application build and retaining
+the new schema and posts.

@@ -4,6 +4,17 @@ import { cents, linkArchiveTeams, prepareArchive } from '../lib/league-archive.j
 import { registerPractice } from './practice.js';
 import { rankTournamentResults, scoreTeamGolfers } from '../lib/scoring.js';
 
+const messageKey = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i;
+const pngHeader = Buffer.from('89504e470d0a1a0a0000000d49484452','hex');
+const pngEnd = Buffer.from('0000000049454e44ae426082','hex');
+function validTeamLogo(value) {
+  if (typeof value !== 'string' || value.length > 53336 || !/^[A-Za-z0-9+/]+={0,2}$/.test(value)) return false;
+  const png = Buffer.from(value,'base64');
+  return png.toString('base64') === value && png.length >= 45 && png.length <= 40000 &&
+    png.subarray(0,16).equals(pngHeader) && png.readUInt32BE(16) === 96 && png.readUInt32BE(20) === 96 &&
+    png.subarray(-12).equals(pngEnd);
+}
+
 const id = value => /^[1-9]\d{0,9}$/.test(value) && Number(value) <= 2147483647;
 const clean = value => typeof value === 'string' ? value.trim() : '';
 const canName = (value, max) => value.length > 0 && value.length <= max;
@@ -52,6 +63,35 @@ export function registerLeagues(app, account) {
   }
 
   registerPractice(app,membership);
+
+  const messagesPath = '/leagues/:leagueId/messages';
+  app.get(messagesPath, async (req,reply) => {
+    const league = await membership(req,reply);
+    if (!league) return reply;
+    const before = req.query?.before;
+    if (before !== undefined && !id(before)) return bad(reply,'Invalid page cursor');
+    reply.header('Cache-Control','private, no-store');
+    const {rows} = await db.query(`SELECT p.id,p.body,p.created_at AS "createdAt",
+        m.id AS "teamId",m.team_name AS "teamName"
+      FROM ltg_league_messages p JOIN ltg_league_members m ON m.id=p.member_id
+      WHERE m.league_id=$1 AND ($2::integer IS NULL OR p.id<$2)
+      ORDER BY p.id DESC LIMIT 21`, [league.id,before ?? null]);
+    return {posts:rows.slice(0,20),before:rows.length > 20 ? rows[19].id : null};
+  });
+
+  app.post(messagesPath, {bodyLimit:8192}, async (req,reply) => {
+    const league = await membership(req,reply);
+    if (!league) return reply;
+    const body = clean(req.body?.body);
+    const key = req.body?.key;
+    if (!canName(body,1000) || body.includes('\0')) return bad(reply,'Enter a message up to 1,000 characters');
+    if (typeof key !== 'string' || !messageKey.test(key)) return bad(reply,'Invalid message key');
+    reply.header('Cache-Control','private, no-store');
+    const {rows:[post]} = await db.query(`INSERT INTO ltg_league_messages(member_id,request_id,body)
+      VALUES ($1,$2,$3) ON CONFLICT (member_id,request_id) DO UPDATE SET request_id=excluded.request_id
+      RETURNING id,body,created_at AS "createdAt"`, [league.team_id,key,body]);
+    return reply.code(201).send({...post,teamId:league.team_id,teamName:league.team_name});
+  });
 
   app.get('/leagues/:leagueId/tournaments/:eventId/rosters', async (req, reply) => {
     const league = await membership(req,reply);
@@ -334,7 +374,8 @@ export function registerLeagues(app, account) {
     const league = await membership(req, reply);
     if (!league) return reply;
     if (!id(req.params.teamId)) return unavailable(reply);
-    const {rows:[team]} = await db.query(`SELECT id,team_name,user_id,joined_at FROM ltg_league_members
+    const {rows:[team]} = await db.query(`SELECT id,team_name,user_id,joined_at,replace(encode(logo_png,'base64'),chr(10),'') AS logo
+      FROM ltg_league_members
       WHERE league_id=$1 AND id=$2`, [league.id,req.params.teamId]);
     if (!team) return unavailable(reply);
     const own = team.user_id === league.user_id;
@@ -353,9 +394,9 @@ export function registerLeagues(app, account) {
     const archive = league.has_history ? await archiveFor(league.id) : null;
     const career = archive && linkArchiveTeams(archive.teams, await memberTeams(league.id))
       .find(row => row.memberId === team.id);
-    if (archive) reply.header('Cache-Control', 'private, no-store');
+    reply.header('Cache-Control', 'private, no-store');
     const historicalResults = career ? (archive.results ?? []).filter(result => result.winner === career.manager) : [];
-    return {id:team.id,name:team.team_name,leagueName:league.name,own,entries:leagueTeamHistory(rows),
+    return {id:team.id,name:team.team_name,logo:team.logo,leagueName:league.name,own,entries:leagueTeamHistory(rows),
       career:career ? {...career,snapshotDate:archive.snapshotDate} : null, historicalResults, hasHistory:league.has_history};
   });
 
@@ -372,5 +413,16 @@ export function registerLeagues(app, account) {
       if (error.constraint === 'ltg_league_team_names') return teamConflict(reply);
       throw error;
     }
+  });
+
+  app.put('/leagues/:leagueId/teams/:teamId/logo', {bodyLimit:60000}, async (req,reply) => {
+    const league = await membership(req,reply);
+    if (!league) return reply;
+    if (String(league.team_id) !== req.params.teamId) return unavailable(reply);
+    const logo = req.body?.logo;
+    if (!validTeamLogo(logo)) return bad(reply,'Choose a valid team logo');
+    await db.query(`UPDATE ltg_league_members SET logo_png=decode($1,'base64')
+      WHERE id=$2 AND league_id=$3`, [logo,league.team_id,league.id]);
+    return reply.header('Cache-Control','private, no-store').send({ok:true});
   });
 }

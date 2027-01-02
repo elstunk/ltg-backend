@@ -11,6 +11,7 @@ import dotenv from 'dotenv';
 import { buildPlayerRoutes } from './src/routes/player.js';
 import { buildTournamentRoutes } from './src/routes/tournament.js';
 import * as leaderboardMod from './src/routes/leaderboard.js';
+import { golfNewsRoutes } from './src/routes/golf-news.js';
 
 dotenv.config();
 
@@ -49,6 +50,7 @@ app.get('/api/health', async () => ({ ok: true }));
 await app.register(accessRoutes, { prefix: '/api' });
 await app.register(buildPlayerRoutes, { prefix: '/api' });
 await app.register(buildTournamentRoutes, { prefix: '/api' });
+await app.register(golfNewsRoutes, { prefix: '/api' });
 
 // Leaderboard (default or named)
 app.log.info('[boot] resolving leaderboard plugin export');

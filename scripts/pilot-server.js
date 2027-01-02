@@ -6,6 +6,7 @@ import { installPilotGate, pilotSession } from '../src/lib/pilot-access.js';
 import { accessRoutes, pilotInviteList } from '../src/routes/access.js';
 import tournament from '../src/routes/tournament.js';
 import leaderboard from '../src/routes/leaderboard.js';
+import { golfNewsRoutes } from '../src/routes/golf-news.js';
 
 const dist = process.env.LTG_PILOT_DIST;
 const expectedDatabase = process.env.LTG_PILOT_DATABASE || 'ltg_pilot';
@@ -35,7 +36,7 @@ app.get('/pilot/health', async (_, reply) => {
 app.decorate('pg', {pool});
 app.addHook('onClose', () => pool.end());
 await app.register(accessRoutes,{prefix:'/api',pilotMode:true,pilotSession:session});
-for (const plugin of [tournament,leaderboard]) await app.register(plugin,{prefix:'/api'});
+for (const plugin of [tournament,leaderboard,golfNewsRoutes]) await app.register(plugin,{prefix:'/api'});
 
 const index = await readFile(join(dist,'index.html'));
 for (const name of await readdir(join(dist,'assets'))) {
