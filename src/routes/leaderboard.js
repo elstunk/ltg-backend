@@ -29,15 +29,22 @@ export async function buildLeaderboardRoutes(app) {
     if (!/^[1-9]\d{0,9}$/.test(tournamentId) || Number(tournamentId) > 2147483647)
       return reply.code(400).send({ error: 'Invalid tournament ID' });
     const { rows: scored } = await app.pg.pool.query(
-      `SELECT r.regulation,r.finishes,r.updated_at,
+      `SELECT t.name,r.regulation,r.finishes,r.updated_at,
         coalesce(jsonb_agg(jsonb_build_object('id',m.id,'roster',m.roster,
           'captain',m.captain,'starters',m.starters)) FILTER (WHERE m.id IS NOT NULL),'[]') AS teams
-       FROM ltg_results r LEFT JOIN ltg_teams m ON m.tournament_id=r.tournament_id AND m.version>0
-       WHERE r.tournament_id=$1 GROUP BY r.tournament_id`, [tournamentId]);
+       FROM ltg_results r JOIN tournaments t ON t.id=r.tournament_id
+       LEFT JOIN ltg_teams m ON m.tournament_id=r.tournament_id AND m.version>0
+       WHERE r.tournament_id=$1 GROUP BY r.tournament_id,t.id`, [tournamentId]);
     if (scored.length) {
-      const { teams, regulation, finishes, updated_at } = scored[0];
+      const { name, teams, regulation, finishes, updated_at } = scored[0];
+      const leaderboard = scoreTeams(teams, regulation, finishes);
+      const rounds = regulation.map((round,index) => {
+        const scores = Object.values(round);
+        const low = Math.min(...scores);
+        return {round:index+1, low, completed:scores.length, atLow:scores.filter(score => score===low).length};
+      });
       return { ok: true, scoring: 'ltg', final: finishes !== null, updated_at,
-        leaderboard: scoreTeams(teams, regulation, finishes) };
+        tournament:name, rounds, leaderboard };
     }
     const { rows } = await app.pg.pool.query(
       `SELECT data,updated_at FROM leaderboard WHERE tournament_id=$1
