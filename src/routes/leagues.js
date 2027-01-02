@@ -64,6 +64,15 @@ export function registerLeagues(app, account) {
 
   registerPractice(app,membership);
 
+  app.get('/leagues/:leagueId/team-logos', async (req,reply) => {
+    const league = await membership(req,reply);
+    if (!league) return reply;
+    reply.header('Cache-Control','private, no-store');
+    const {rows} = await db.query(`SELECT id,replace(encode(logo_png,'base64'),chr(10),'') AS logo
+      FROM ltg_league_members WHERE league_id=$1 AND logo_png IS NOT NULL`, [league.id]);
+    return {ownTeamId:league.team_id, logos:Object.fromEntries(rows.map(row => [row.id,row.logo]))};
+  });
+
   const messagesPath = '/leagues/:leagueId/messages';
   app.get(messagesPath, async (req,reply) => {
     const league = await membership(req,reply);
@@ -264,7 +273,7 @@ export function registerLeagues(app, account) {
   app.get('/leagues/:leagueId', async (req, reply) => {
     const league = await membership(req, reply);
     if (!league) return reply;
-    const {rows:teams} = await db.query(`SELECT m.id,m.team_name,l.commissioner_id=m.user_id AS commissioner
+    const {rows:teams} = await db.query(`SELECT m.id,m.team_name,m.logo_png IS NOT NULL AS has_logo,l.commissioner_id=m.user_id AS commissioner
       FROM ltg_league_members m JOIN ltg_leagues l ON l.id=m.league_id
       WHERE m.league_id=$1 ORDER BY m.team_name,m.id`, [league.id]);
     const {rows:years} = await db.query(`SELECT DISTINCT s.season FROM ltg_schedule s

@@ -88,6 +88,13 @@ test('league creation, private invitations, tournament selection and team golfer
     assert.equal(logoView.headers['cache-control'],'private, no-store');
     assert.equal(logoView.json().logo,logo);
     assert.equal((await request('GET',ownTeam,2)).statusCode,404);
+    const logosPath = path+'/team-logos';
+    assert.equal((await request('GET',logosPath,null)).statusCode,401);
+    assert.equal((await request('GET',logosPath,2)).statusCode,404);
+    const badges = await request('GET',logosPath,0);
+    assert.equal(badges.headers['cache-control'],'private, no-store');
+    assert.deepEqual(badges.json().logos,{[joined.json().id]:logo});
+    assert.equal((await request('GET',path,0)).json().teams.find(team=>team.id===joined.json().id).has_logo,true);
     const replay = path+'/practice';
     const fixture = practiceFixture();
     await db.query('INSERT INTO ltg_practice_events(league_id,fixture) VALUES ($1,$2)',[created.json().id,fixture]);
