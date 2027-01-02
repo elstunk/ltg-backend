@@ -4,44 +4,64 @@ export function roundPoints(strokes, low) {
   return Math.max(0, 20 - 2 * (strokes - low));
 }
 
-export function scoreTeams(teams, regulation, finishes = null) {
-  const rounds = regulation.map(scores => {
+function completedRounds(regulation) {
+  return regulation.map(scores => {
     const values = Object.values(scores);
     if (!values.length || values.some(v => !Number.isInteger(v) || v <= 0))
       throw new Error('Invalid completed regulation scores');
     return { scores, low: Math.min(...values) };
   });
-  const results = teams.map(team => {
-    if (!team.roster.includes(team.captain)) throw new Error('Captain required');
-    let captainQuarters = 0;
-    function award(id, points) {
-      if (id !== team.captain) return points * 4;
-      captainQuarters += points * 5;
-      return points * 5;
+}
+
+function scoreLineup(team, rounds, finishes) {
+  if (!team.roster.includes(team.captain)) throw new Error('Captain required');
+  let captainQuarters = 0;
+  const golfers = new Map(team.roster.map(id => [id, {
+    id, started:false, captain:id === team.captain, points:0, roundPoints:0, finishBonus:0, captainExtra:0
+  }]));
+  function award(id, points, component) {
+    const golfer = golfers.get(id);
+    const quarters = points * (golfer.captain ? 5 : 4);
+    golfer.points += quarters / 4;
+    golfer[component] += quarters / 4;
+    if (golfer.captain) {
+      captainQuarters += quarters;
+      golfer.captainExtra += points / 4;
     }
-    const started = new Set();
-    let lineup;
-    const daily = rounds.map(({ scores, low }, index) => {
-      lineup = team.starters[index + 1] ?? lineup;
-      if (!Array.isArray(lineup) || new Set(lineup).size !== 4 || lineup.length !== 4 ||
-          lineup.some(id => !team.roster.includes(id))) throw new Error('Invalid starting lineup');
-      let quarters = 0;
-      for (const id of lineup) {
-        started.add(id);
-        if (Object.hasOwn(scores, id)) quarters += award(id, roundPoints(scores[id], low));
-      }
-      return quarters / 4;
-    });
-    let bonus = 0;
-    for (const id of started) {
-      const place = finishes?.[id];
-      const points = place === 1 ? 20 : place === 2 ? 10 : place === 3 ? 5 : 0;
-      bonus += award(id, points) / 4;
+    return quarters;
+  }
+  const started = new Set();
+  let lineup;
+  const daily = rounds.map(({ scores, low }, index) => {
+    lineup = team.starters[index + 1] ?? lineup;
+    if (!Array.isArray(lineup) || new Set(lineup).size !== 4 || lineup.length !== 4 ||
+        lineup.some(id => !team.roster.includes(id))) throw new Error('Invalid starting lineup');
+    let quarters = 0;
+    for (const id of lineup) {
+      started.add(id);
+      golfers.get(id).started = true;
+      if (Object.hasOwn(scores, id)) quarters += award(id, roundPoints(scores[id], low), 'roundPoints');
     }
-    return { entry_id: team.id, user: { name: 'Team ' + team.id }, daily, bonus,
-      captain_points: captainQuarters / 4,
-      total: daily.reduce((sum, value) => sum + value, bonus) };
+    return quarters / 4;
   });
+  let bonus = 0;
+  for (const id of started) {
+    const place = finishes?.[id];
+    const points = place === 1 ? 20 : place === 2 ? 10 : place === 3 ? 5 : 0;
+    bonus += award(id, points, 'finishBonus') / 4;
+  }
+  return { golfers:[...golfers.values()], result:{ entry_id: team.id, user: { name: 'Team ' + team.id }, daily, bonus,
+    captain_points: captainQuarters / 4,
+    total: daily.reduce((sum, value) => sum + value, bonus) } };
+}
+
+export function scoreTeamGolfers(team, regulation, finishes = null) {
+  return scoreLineup(team, completedRounds(regulation), finishes);
+}
+
+export function scoreTeams(teams, regulation, finishes = null) {
+  const rounds = completedRounds(regulation);
+  const results = teams.map(team => scoreLineup(team, rounds, finishes).result);
   const compare = (a,b) => b.total - a.total || b.captain_points - a.captain_points;
   results.sort(compare);
   for (const [i, row] of results.entries()) {

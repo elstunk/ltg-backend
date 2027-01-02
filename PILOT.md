@@ -158,3 +158,23 @@ until their addresses are entered privately. Visiting staging opens the
 email sign-in page. Only a verified invite creates a cookie that can open
 private tournament pages or API routes. The first tester confirmed
 that staged email sign-in works. [Render service settings](https://dashboard.render.com/web/srv-dcqq6bflk1mc73c1e43g)
+
+## Private league rehearsal
+
+The league draft adds private membership, team names, commissioner
+announcements, invitations and a choice of tournaments from the available
+official schedule. A league invitation appears after an eligible manager signs
+in. Private pilot admission still uses the separate staging allowlist.
+
+League standings count selected events for members who joined by first tee.
+The existing tournament lineup and golfer usage apply across the leagues a
+manager belongs to. Other members see a team's roster and captain after first
+tee. Team pages summarize finalized league events with roster appearances,
+tournaments started, captain selections, points earned and extra captain
+points. These totals use the tournament scoring rules.
+
+For a league staging rollout, apply the league migration to the isolated
+staging database and run the frontend build against the matching API. Rehearse
+against a disposable field with at least two allowed managers. Tournament
+selection uses the existing published schedule table. The 2027 season remains
+draft and the league feature does not publish it.
