@@ -49,11 +49,23 @@ try {
       console.log('ok');
       continue;
     }
-    if (cmd==='withdraw') {
+    if (cmd==='league') {
+      const {rows:[owner]} = await db.query("SELECT id FROM users WHERE email='mobile@example.invalid'");
+      const {rows:[rival]} = await db.query("INSERT INTO users(email) VALUES('rival@example.invalid') RETURNING id");
+      await db.query("INSERT INTO ltg_leagues(id,commissioner_id,name) VALUES(100,$1,'Practice League')",[owner.id]);
+      await db.query(`INSERT INTO ltg_league_members(league_id,user_id,team_name,joined_at)
+        VALUES(100,$1,'My Practice Team',now()-interval '1 day'),
+          (100,$2,'Fixture Rival',now()-interval '1 day')`,[owner.id,rival.id]);
+      await db.query('INSERT INTO ltg_league_events(league_id,tournament_id) SELECT 100,id FROM tournaments WHERE id BETWEEN 1 AND 4');
+      await db.query(`INSERT INTO ltg_teams(tournament_id,user_id,roster,starters,captain,version)
+        VALUES(1,$1,$2,'{"1":["fixture2","fixture3","fixture4","fixture8"]}','fixture2',1)`,
+      [rival.id,[ids[0],...ids.slice(2,9)]]);
+    } else if (cmd==='withdraw') {
       let sent=0;
       await withdrawal(db,1,ids[1],async()=>{sent++;});
       assert.equal(sent,1);
     } else if (cmd==='lock') {
+      await db.query("UPDATE tournaments SET status='live' WHERE id=1");
       await db.query(`UPDATE ltg_fields SET starts_at=now()-interval '1 minute',
         tee_times=tee_times || '{"fixture0":"2020-01-01T00:00:00Z"}',revision=revision+1 WHERE tournament_id=1`);
     } else if (cmd==='advance') {
@@ -74,15 +86,9 @@ try {
       await db.query("UPDATE tournaments SET status='completed' WHERE id=2");
       await publishResults(db,2,[{fixture0:60,fixture2:60}],{fixture2:1});
     } else if (cmd==='practice') {
-      const { rows:[league] } = await db.query(`WITH league AS (
-        INSERT INTO ltg_leagues(id,commissioner_id,name)
-        SELECT 100,id,'Practice League' FROM users WHERE email='mobile@example.invalid'
-        RETURNING id,commissioner_id
-      ) INSERT INTO ltg_league_members(league_id,user_id,team_name)
-        SELECT id,commissioner_id,'My Practice Team' FROM league RETURNING league_id`);
       const fixture = process.env.LTG_TEST_PRACTICE ?
         JSON.parse(await readFile(process.env.LTG_TEST_PRACTICE,'utf8')) : practiceFixture();
-      await db.query('INSERT INTO ltg_practice_events(league_id,fixture) VALUES ($1,$2)',[league.league_id,fixture]);
+      await db.query('INSERT INTO ltg_practice_events(league_id,fixture) VALUES (100,$1)',[fixture]);
     } else throw new Error('Unknown fixture command');
     console.log('ok');
   }

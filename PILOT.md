@@ -169,6 +169,21 @@ References: [Render Free services](https://render.com/docs/free),
 
 ## Manual intake for the first tournament
 
+### Local acceptance and owner handoff
+
+Run the frontend's `tests/mobile_tournament.py` using the disposable Postgres
+and loopback setup in frontend `RECOVERY.md`. It connects a fake sign-in to
+actual tournament saves and private league standings, including the pre-tee
+reveal boundary, a second member's roster, and the dropped-score difference.
+Run `npm test` with `TEST_DATABASE_URL` pointed at a disposable database for
+the separate ten-manager access and rules checks.
+
+Before the private no-stakes pilot, confirm the invited recipients, authorize
+a hosted sign-in delivery check to one address, and name the operator who will
+record the permitted data sources and post official updates. The American
+Express needs a complete outright market and verified tee sheet before the
+operator releases the field. Keep the 2027 schedule draft separate.
+
 Copy [the empty intake file](fixtures/pilot/intake.example.json) to a local
 file outside Git. Enter the event name, provider or official source reference
 in `event.source`, and the earliest zoned first-round tee time in
