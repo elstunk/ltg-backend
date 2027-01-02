@@ -1,5 +1,6 @@
 import { registerSeasons } from './seasons.js';
 import { registerLeagues } from './leagues.js';
+import { signInDestination } from '../lib/pilot-pages.js';
 import { registerTeams } from './teams.js';
 import { createHash, randomBytes } from 'node:crypto';
 
@@ -54,6 +55,8 @@ export async function accessRoutes(app, { send = deliver, frontend = process.env
       WHERE ltg_links.requested_at < now()-interval '1 minute' RETURNING 1`, [email, hash(secret)]);
     if (result.rows.length) {
       const fragment = new URLSearchParams({ token: secret });
+      const next = signInDestination(req.body?.next);
+      if (next) fragment.set('next',next);
       const event = req.body?.event;
       if (typeof event === 'string' && /^[1-9][0-9]{0,9}$/.test(event) && Number(event) <= 2147483647)
         fragment.set('event', event);

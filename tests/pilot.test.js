@@ -7,6 +7,7 @@ import { buildLeaderboardRoutes } from '../src/routes/leaderboard.js';
 import { preparePilotEvent } from '../src/lib/pilot-intake.js';
 import tournament from '../src/routes/tournament.js';
 import { installPilotGate, pilotSession } from '../src/lib/pilot-access.js';
+import { signInDestination } from '../src/lib/pilot-pages.js';
 import { publishResults } from '../src/lib/scoring.js';
 
 test('pilot mode fails closed with an incomplete list', async () => {
@@ -15,6 +16,15 @@ test('pilot mode fails closed with an incomplete list', async () => {
   app.register(accessRoutes, {pilotMode: true, pilotEmails: 'only@example.invalid'});
   await assert.rejects(app.ready(), /exactly ten/);
   await app.close();
+});
+
+test('pilot sign-in destinations stay on member pages', () => {
+  assert.equal(signInDestination('/leagues/7/compare?event=14&season=2027#rosters'),
+    '/leagues/7/compare?event=14&season=2027#rosters');
+  for (const invalid of ['//outside.example.invalid','https://outside.example.invalid',
+    '/api/leagues/7','/auth/verify','/leagues/7/../settings','/lineup/a\\b']) {
+    assert.equal(signInDestination(invalid),null);
+  }
 });
 
 test('ten invited managers play a disposable pilot event', {
@@ -53,6 +63,8 @@ test('ten invited managers play a disposable pilot event', {
     const post = (url,payload,headers) => app.inject({method:'POST',url:'/api/'+url,payload,headers});
     assert.equal((await app.inject('/api/seasons')).statusCode,401);
     assert.equal((await app.inject('/')).headers.location,'/auth/login');
+    const destination = '/leagues/7/compare?event=14&season=2027';
+    assert.equal((await app.inject(destination)).headers.location,'/auth/login?' + new URLSearchParams({next:destination}));
     assert.equal((await app.inject('/auth/login')).statusCode,200);
     assert.equal((await post('auth/request-link', {email:emails[0]}, {origin:'https://outside.example.invalid'})).statusCode,403);
     const outsider = 'outsider@example.invalid';
@@ -65,8 +77,11 @@ test('ten invited managers play a disposable pilot event', {
     let managerHeaders;
     const roster = [0,1,3,4,5,6,7,8].map(i => players[i]);
     for (const [index,email] of emails.entries()) {
-      assert.equal((await post('auth/request-link', {email, event:String(event)})).statusCode, 200);
+      assert.equal((await post('auth/request-link', {email, event:String(event),
+        next:index===0 ? destination : 'https://outside.example.invalid'})).statusCode, 200);
       const fragment = new URLSearchParams(links.get(email).hash.slice(1));
+      assert.equal(fragment.get('next'),index===0 ? destination : null);
+      assert.equal(fragment.get('event'),String(event));
       const verified = await post('auth/verify-link', {token:fragment.get('token')});
       assert.equal(verified.statusCode,200);
       const cookie = verified.headers['set-cookie'];

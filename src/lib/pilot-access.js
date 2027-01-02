@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { signInDestination } from './pilot-pages.js';
 
 const lifetime = 7 * 24 * 60 * 60;
 const format = /^[\w-]{43}$/;
@@ -45,7 +46,10 @@ export function installPilotGate(app, pool, session, origin, invited, isSchedule
       }
       session.write(reply, '', 0);
     }
-    if (get && !path.startsWith('/api/')) return reply.redirect('/auth/login');
+    if (get && !path.startsWith('/api/')) {
+      const next = signInDestination(req.url);
+      return reply.redirect(next && next !== '/' ? '/auth/login?' + new URLSearchParams({next}) : '/auth/login');
+    }
     return reply.code(401).send({error:'Sign in required'});
   });
 }

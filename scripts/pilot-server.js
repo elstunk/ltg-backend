@@ -8,6 +8,7 @@ import tournament from '../src/routes/tournament.js';
 import leaderboard from '../src/routes/leaderboard.js';
 import { golfNewsRoutes } from '../src/routes/golf-news.js';
 import { createOneDriveSync, isSyncRequest, oneDriveConfig, syncPath } from '../src/lib/onedrive-sync.js';
+import { isMemberPage } from '../src/lib/pilot-pages.js';
 
 const dist = process.env.LTG_PILOT_DIST;
 const expectedDatabase = process.env.LTG_PILOT_DATABASE || 'ltg_pilot';
@@ -66,7 +67,7 @@ for (const name of await readdir(join(dist,'assets'))) {
 }
 app.setNotFoundHandler((req, reply) => {
   const path = req.url.split('?')[0];
-  if (req.method === 'GET' && (path === '/' || /^\/(season|rules|leagues(?:\/new|\/\d+(?:\/(?:settings|finance|rules|practice|compare)|\/history(?:\/teams\/\d+)?|\/teams\/\d+)?)?|research\/[^/]+|lineup\/[^/]+|leaderboard\/[^/]+|auth\/(login|verify))$/.test(path)))
+  if (req.method === 'GET' && (isMemberPage(path) || path === '/auth/login' || path === '/auth/verify'))
     return reply.type('text/html').send(index);
   return reply.code(404).send({error:'Not found'});
 });
