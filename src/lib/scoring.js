@@ -13,11 +13,12 @@ function completedRounds(regulation) {
   });
 }
 
-function scoreLineup(team, rounds, finishes) {
+function scoreLineup(team, rounds, finishes, includeDaily = false) {
   if (!team.roster.includes(team.captain)) throw new Error('Captain required');
   let captainQuarters = 0;
   const golfers = new Map(team.roster.map(id => [id, {
-    id, started:false, captain:id === team.captain, points:0, roundPoints:0, finishBonus:0, captainExtra:0
+    id, started:false, captain:id === team.captain, points:0, roundPoints:0, finishBonus:0, captainExtra:0,
+    ...(includeDaily ? {daily:Array(rounds.length).fill(0)} : {})
   }]));
   function award(id, points, component) {
     const golfer = golfers.get(id);
@@ -40,7 +41,11 @@ function scoreLineup(team, rounds, finishes) {
     for (const id of lineup) {
       started.add(id);
       golfers.get(id).started = true;
-      if (Object.hasOwn(scores, id)) quarters += award(id, roundPoints(scores[id], low), 'roundPoints');
+      if (Object.hasOwn(scores, id)) {
+        const earned = award(id, roundPoints(scores[id], low), 'roundPoints');
+        quarters += earned;
+        if (includeDaily) golfers.get(id).daily[index] = earned / 4;
+      }
     }
     return quarters / 4;
   });
@@ -55,8 +60,8 @@ function scoreLineup(team, rounds, finishes) {
     total: daily.reduce((sum, value) => sum + value, bonus) } };
 }
 
-export function scoreTeamGolfers(team, regulation, finishes = null) {
-  return scoreLineup(team, completedRounds(regulation), finishes);
+export function scoreTeamGolfers(team, regulation, finishes = null, {includeDaily = false} = {}) {
+  return scoreLineup(team, completedRounds(regulation), finishes, includeDaily);
 }
 
 export function scoreTeams(teams, regulation, finishes = null) {

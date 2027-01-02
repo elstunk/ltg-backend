@@ -25,6 +25,10 @@ test('golfer history reconciles captain and bench finish credits to the scoring 
   assert.equal(total,scoreTeams([lineup],regulation,finishes)[0].total);
   assert.equal(total,72.5);
   assert.equal(details.golfers.find(g => g.id === 'league-8').started,false);
+  const byRound = scoreTeamGolfers(lineup,regulation,finishes,{includeDaily:true});
+  assert.deepEqual(byRound.golfers[0].daily,[17.5,0]);
+  assert.equal(byRound.golfers[0].finishBonus,25);
+  assert.deepEqual(byRound.golfers.find(g=>g.id==='league-8').daily,[0,0]);
 });
 
 test('league creation, private invitations, tournament selection and team golfer history', {
@@ -75,6 +79,9 @@ test('league creation, private invitations, tournament selection and team golfer
     assert.deepEqual(result.json().lows,[65]);
     assert.equal(Object.values(result.json().golferPoints).reduce((sum,value)=>sum+value,0),
       result.json().leaderboard.find(row=>row.id===0).total);
+    const ownScores = result.json().leaderboard.find(row=>row.id===0).roster;
+    assert.equal(ownScores.reduce((sum,golfer)=>sum+golfer.daily[0],0),result.json().leaderboard.find(row=>row.id===0).daily[0]);
+    assert(ownScores.every(golfer=>golfer.daily.length===1 && golfer.bonus===null));
     assert.equal(result.json().leaderboard.find(row=>row.id===0).name,'The Pines');
     assert.equal((await request('POST',practiceRound,1,picks)).statusCode,409);
     assert.equal((await request('POST',practiceRound,1,{...picks,round:2,version:1,captain:practiceRoster[1]})).statusCode,409);
