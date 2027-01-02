@@ -6,22 +6,25 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
+    "sync": "node scripts/sync-schedule.js",
     "dev": "node server.js",
     "seed": "node scripts/seed.js",
     "dedupe": "node scripts/dedupe-db.js",
     "migrate": "node scripts/migrate-db.js",
     "migrate:new": "node scripts/new-migration.js",
     "db:setup": "npm run migrate && npm run seed",
-    "test": "vitest run"
+    "test": "node --test tests/*.test.js"
   },
   "dependencies": {
     "@fastify/cors": "^11.1.0",
     "@fastify/swagger": "^9.5.2",
     "@fastify/swagger-ui": "^5.2.3",
+    "@neondatabase/serverless": "^1.2.2",
     "dotenv": "^16.4.5",
     "fastify": "^5.6.1",
     "jsonwebtoken": "^9.0.2",
     "pg": "^8.12.0",
+    "read-excel-file": "^6.0.3",
     "resend": "^3.3.0"
   },
   "engines": {
@@ -32,4 +35,3 @@
     "pino-pretty": "^13.1.2"
   }
 }
-
