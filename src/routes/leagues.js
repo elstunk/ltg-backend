@@ -1,6 +1,7 @@
 import { leagueTeamHistory } from '../lib/league-stats.js';
 import { standings } from '../lib/season.js';
 import { cents, linkArchiveTeams, prepareArchive } from '../lib/league-archive.js';
+import { registerPractice } from './practice.js';
 
 const id = value => /^[1-9]\d{0,9}$/.test(value) && Number(value) <= 2147483647;
 const clean = value => typeof value === 'string' ? value.trim() : '';
@@ -24,7 +25,7 @@ export function registerLeagues(app, account) {
     if (!id(req.params.leagueId)) return void unavailable(reply);
     const {rows:[league]} = await db.query(`SELECT l.id,l.name,l.announcement,l.invitations_open,l.buy_in_cents,
         EXISTS (SELECT 1 FROM ltg_league_archives a WHERE a.league_id=l.id) AS has_history,
-        l.commissioner_id=$2 AS commissioner,m.id AS team_id,m.user_id
+        l.commissioner_id=$2 AS commissioner,m.id AS team_id,m.team_name,m.user_id
       FROM ltg_leagues l JOIN ltg_league_members m ON m.league_id=l.id
       WHERE l.id=$1 AND m.user_id=$2`, [req.params.leagueId,user.id]);
     if (!league) unavailable(reply);
@@ -48,6 +49,8 @@ export function registerLeagues(app, account) {
     const {rows:[row]} = await db.query('SELECT snapshot FROM ltg_league_archives WHERE league_id=$1', [leagueId]);
     return row?.snapshot;
   }
+
+  registerPractice(app,membership);
 
   app.get('/leagues/:leagueId/history', async (req, reply) => {
     const league = await membership(req, reply);
@@ -201,9 +204,11 @@ export function registerLeagues(app, account) {
     const archiveTeams = archive ? linkArchiveTeams(archive.teams,teams)
       .map(({team, manager, active, memberId}, index) => ({team, manager, active, memberId, record:index+1}))
       .filter(row => row.active && row.memberId === null) : [];
+    const {rows:[{has_practice}]} = await db.query(
+      'SELECT EXISTS(SELECT 1 FROM ltg_practice_events WHERE league_id=$1) AS has_practice',[league.id]);
     const {user_id,...summary} = league;
     if (archive) reply.header('Cache-Control', 'private, no-store');
-    return {...summary,teams,archiveTeams,seasons,season,events,boards:standings(rows)};
+    return {...summary,has_practice,teams,archiveTeams,seasons,season,events,boards:standings(rows)};
   });
 
   app.get('/leagues/:leagueId/settings', async (req, reply) => {

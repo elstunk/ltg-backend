@@ -210,3 +210,28 @@ scores or schedule entries. Populate the private league's team section using
 active but unlinked workbook records. Unlinked teams have archive pages without
 memberships, invitations, emails or phone numbers. When a manager joins under
 a matching team name, the archive record can link to the signed-in team.
+
+## 2026 Masters practice replay
+
+The private league replay uses the 91-player 2026 Masters field. Completed
+round counts are 91, 91, 54 and 54, with full-field lows of 67, 65, 65 and 66.
+The practice fixture uses historical round totals and final places. The tier
+draw and 11 opposing lineups are generated independently of those scores.
+The practice tier draw has the normal tier sizes and does not represent
+historical win odds.
+
+Each league member's replay has its own saved progress. Playing round one
+locks the eight-golfer roster and captain. Before each later reveal,
+the manager can move eligible golfers between starter and bench positions.
+Each reveal uses the standard LTG scoring engine. Finish bonuses appear at
+the end. The replay is independent of scheduled tournaments, season
+standings, prizes, and roster-use limits. It does not create sample users
+or send invitations.
+
+Apply the replay migration and provision the one-time fixture only in the
+private pilot database. Keep the populated fixture outside the public
+repositories. The render build needs the matching frontend pin. Roll back
+the Render revision if needed. The practice tables can stay in place without
+affecting regular event records.
+
+[2026 Masters result](https://www.espn.com/golf/leaderboard/_/tournamentId/401811941)

@@ -1,6 +1,7 @@
 // Standalone subprocess for the companion frontend browser test. Loopback only.
 import { createInterface } from 'node:readline';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import pg from 'pg';
@@ -9,6 +10,7 @@ import tournament from '../src/routes/tournament.js';
 import leaderboard from '../src/routes/leaderboard.js';
 import { publish, nextRound, withdrawal, confirmCut } from '../src/lib/field.js';
 import { publishResults } from '../src/lib/scoring.js';
+import { practiceFixture } from './practice-fixture.js';
 
 const host = process.env.LTG_TEST_SOCKET;
 assert(host?.startsWith('/tmp/'));
@@ -69,6 +71,16 @@ try {
       await db.query("UPDATE ltg_fields SET starts_at=now()-interval '1 minute' WHERE tournament_id=2");
       await db.query("UPDATE tournaments SET status='completed' WHERE id=2");
       await publishResults(db,2,[{fixture0:60,fixture2:60}],{fixture2:1});
+    } else if (cmd==='practice') {
+      const { rows:[league] } = await db.query(`WITH league AS (
+        INSERT INTO ltg_leagues(id,commissioner_id,name)
+        SELECT 100,id,'Practice League' FROM users WHERE email='mobile@example.invalid'
+        RETURNING id,commissioner_id
+      ) INSERT INTO ltg_league_members(league_id,user_id,team_name)
+        SELECT id,commissioner_id,'My Practice Team' FROM league RETURNING league_id`);
+      const fixture = process.env.LTG_TEST_PRACTICE ?
+        JSON.parse(await readFile(process.env.LTG_TEST_PRACTICE,'utf8')) : practiceFixture();
+      await db.query('INSERT INTO ltg_practice_events(league_id,fixture) VALUES ($1,$2)',[league.league_id,fixture]);
     } else throw new Error('Unknown fixture command');
     console.log('ok');
   }

@@ -105,3 +105,17 @@ The Lumber Yard buy-in is $250 per manager. Tournament dollar values are
 commissioner settings and do not affect fantasy points, golfer use or
 standings. The 2027 draft values use verified matches to 2026 workbook
 payouts. Leave unmatched events unset. The schedule remains unpublished.
+
+## Archived Yahoo Fantasy Golf reference
+
+Preserve the old Yahoo Golf rules as historical source material when updating
+the Lumber Yard. Yahoo's archived help documents the A/B/C roster, daily
+foursome, carryover, low-round points and final finish bonus. It also records
+a 2 a.m. Pacific lineup deadline and a ten-tournament season cap. LumberTier
+uses the owner-confirmed individual tee locks, three-use segment limit,
+captain multiplier and dropped-score rules above.
+
+- [Yahoo roster composition](https://web.archive.org/web/20071227212617/http://help.yahoo.com:80/l/us/yahoo/golf/rules/grules-05.html)
+- [Yahoo active foursome and deadline](https://web.archive.org/web/20080105090154/http://help.yahoo.com:80/l/us/yahoo/golf/rules/grules-07.html)
+- [Yahoo scoring and finish bonuses](https://web.archive.org/web/20071223175734/http://help.yahoo.com:80/l/us/yahoo/golf/scoring/golf-03.html)
+- [Yahoo maximum starts](https://web.archive.org/web/20071222041058/http://help.yahoo.com:80/l/us/yahoo/golf/rules/grules-06.html)

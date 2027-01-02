@@ -6,6 +6,8 @@ import { registerLeagues } from '../src/routes/leagues.js';
 import { registerTeams } from '../src/routes/teams.js';
 import { scoreTeamGolfers, scoreTeams } from '../src/lib/scoring.js';
 import { publish } from '../src/lib/field.js';
+import { practiceTiers } from '../src/lib/practice.js';
+import { practiceFixture } from './practice-fixture.js';
 
 const roster = ['league-0','league-1','league-3','league-4','league-5','league-6','league-7','league-8'];
 const starters = ['league-0','league-3','league-4','league-7'];
@@ -52,6 +54,29 @@ test('league creation, private invitations, tournament selection and team golfer
     assert.equal((await request('GET','/leagues',1)).json().invitations.length,1);
     const joined = await request('POST',path+'/join',1,{teamName:'The Pines'});
     assert.equal(joined.statusCode,201);
+    const replay = path+'/practice';
+    const fixture = practiceFixture();
+    await db.query('INSERT INTO ltg_practice_events(league_id,fixture) VALUES ($1,$2)',[created.json().id,fixture]);
+    assert.equal((await request('GET',replay,null)).statusCode,401);
+    assert.equal((await request('GET',replay,2)).statusCode,404);
+    assert.equal((await request('GET',replay,1)).json().teams.length,12);
+    assert.deepEqual((await request('GET',replay,1)).json().lows,[]);
+    const tiers = practiceTiers(fixture);
+    const practiceRoster = ['A','B','C'].flatMap((tier,index) =>
+      fixture.golfers.filter(p=>tiers[p.id]===tier).slice(0,[2,4,2][index]).map(p=>p.id));
+    const picks = {roster:practiceRoster,starters:[0,2,3,6].map(i=>practiceRoster[i]),captain:practiceRoster[0],round:1,version:0};
+    const practiceRound = replay+'/round';
+    const result = await request('POST',practiceRound,1,picks);
+    assert.equal(result.statusCode,200);
+    assert.equal(result.json().leaderboard.length,12);
+    assert.deepEqual(result.json().lows,[65]);
+    assert.equal(result.json().leaderboard.find(row=>row.id===0).name,'The Pines');
+    assert.equal((await request('POST',practiceRound,1,picks)).statusCode,409);
+    assert.equal((await request('POST',practiceRound,1,{...picks,round:2,version:1,captain:practiceRoster[1]})).statusCode,409);
+    assert.equal((await request('GET',replay,0)).json().played,0);
+    const resumed = await request('GET',replay,1);
+    assert.equal(resumed.headers['cache-control'],'private, no-store');
+    assert.equal(resumed.json().played,1);
     const career = {manager:'Manager',team:'The Pines',active:true,tournaments:70,tournamentWins:12.5,
       turkey:1,carp:0,finalGroup:11.25,phone:'ignored'};
     const unjoined = {manager:'Future Manager',team:'Future Club',active:true,tournaments:70};
