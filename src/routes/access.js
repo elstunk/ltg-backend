@@ -13,11 +13,17 @@ async function deliver(email, link) {
   return sendMagicLink(email, link);
 }
 
-export async function accessRoutes(app, { send = deliver, frontend = process.env.FRONTEND_URL,
-  pilotMode = process.env.LTG_PILOT_MODE === '1', pilotEmails = process.env.LTG_PILOT_EMAILS } = {}) {
-  const invited = pilotMode ? [...new Set((pilotEmails || '').split(',').map(email => email.trim().toLowerCase()))] : null;
-  if (invited && (invited.length !== 10 || !invited.every(validEmail)))
+export function pilotInviteList(pilotEmails) {
+  const invited = [...new Set((pilotEmails || '').split(',').map(email => email.trim().toLowerCase()))];
+  if (invited.length !== 10 || !invited.every(validEmail))
     throw new Error('Pilot mode requires exactly ten distinct valid email addresses');
+  return invited;
+}
+
+export async function accessRoutes(app, { send = deliver, frontend = process.env.FRONTEND_URL,
+  pilotMode = process.env.LTG_PILOT_MODE === '1', pilotEmails = process.env.LTG_PILOT_EMAILS,
+  pilotSession = null } = {}) {
+  const invited = pilotMode ? pilotInviteList(pilotEmails) : null;
 
   const db = app.pg.pool;
   const limits = new Map();
@@ -75,12 +81,14 @@ export async function accessRoutes(app, { send = deliver, frontend = process.env
     ) INSERT INTO ltg_sessions(digest,user_id,expires_at)
       SELECT $2,id,now()+interval '7 days' FROM account RETURNING 1`, [hash(value), hash(session), ttl, invited]);
     if (!rows.length) return reply.code(400).send({ error: 'Expired or used link' });
+    pilotSession?.write(reply, session);
     return { ok: true, token: session };
   }
   app.post('/auth/verify-link', verify);
   app.get('/auth/verify-link', verify);
 
   async function account(req) {
+    if (pilotSession) return req.pilotAccount;
     const { rows } = await db.query(`SELECT u.id,u.email FROM ltg_sessions s JOIN users u ON u.id=s.user_id
       WHERE s.digest=$1 AND s.revoked_at IS NULL AND s.expires_at>now()`, [bearer(req)]);
     const user = rows[0];
@@ -90,8 +98,13 @@ export async function accessRoutes(app, { send = deliver, frontend = process.env
     const user = await account(req);
     return user ? { ok: true, user } : reply.code(401).send({ error: 'Sign in required' });
   });
-  app.post('/auth/logout', async req => {
-    await db.query('UPDATE ltg_sessions SET revoked_at=now() WHERE digest=$1 AND revoked_at IS NULL', [bearer(req)]);
+  app.post('/auth/logout', async (req, reply) => {
+    const digest = pilotSession ? hash(pilotSession.read(req)) : bearer(req);
+    await db.query('UPDATE ltg_sessions SET revoked_at=now() WHERE digest=$1 AND revoked_at IS NULL', [digest]);
+    if (pilotSession) {
+      pilotSession.write(reply, '', 0);
+      return { ok: true, redirectToLogin: true };
+    }
     return { ok: true };
   });
 

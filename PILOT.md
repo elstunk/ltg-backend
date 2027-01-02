@@ -15,11 +15,12 @@ uses a made-up event and fake email.
   in [the security-only PR](https://github.com/elstunk/ltg-backend/pull/3).
 - Use an isolated staging frontend, backend and PostgreSQL database. Apply the
   migrations in order and verify the backend reads the staging schema. Keep
-  previews and API access restricted to the pilot group at the hosting layer.
+  the pilot database separate. The staging server checks invited sessions
+  before returning tournament data.
 - Set `LTG_PILOT_MODE=1` and `LTG_PILOT_EMAILS` to the private, comma-separated
   list of ten distinct manager addresses on the staging backend. This controls
-  authentication and entry. The public research and leaderboard endpoints still
-  require the hosting access restriction. Verify one invited address and one
+  authentication and entry. In staging, research and leaderboards also require
+  a valid session cookie for an invited account. Verify one invited address and one
   excluded address with an approved email sender.
 - Select a single tournament and get permission to use its live field, outright
   odds, zoned tee times, golfer status and official results. Use a separate
@@ -58,14 +59,12 @@ branch, build command `bash scripts/build-pilot.sh`, and start command
 `node scripts/pilot-server.js`. The build compiles the pinned frontend
 commit with a same-origin API and puts the result in `.pilot-dist`.
 The server serves the frontend and API together, and checks the database
-name and schema. The staging code protects the pages, assets and API.
-Manager sign-in and enrollment still require the separate ten-address list.
+name and schema. The sign-in page and its static assets are available before login. Tournament
+pages and APIs require an invited email session.
 
 Staging backend settings are `LTG_PILOT_MODE=1`, `LTG_PILOT_DIST` pointing
 to `.pilot-dist`, `FRONTEND_URL` set to the staging HTTPS origin,
-and the private `DATABASE_URL`, `LTG_PILOT_EMAILS` and `LTG_PILOT_PASSCODE`.
-Generate a random access code of at least 32 characters and share it privately
-with the pilot group. Configure `/pilot/health` as the hosting health check.
+and the private `DATABASE_URL` and `LTG_PILOT_EMAILS`. Configure `/pilot/health` as the hosting health check.
 Keep automatic deployments off. Leave the existing production service as is.
 Render Free web services share workspace allowances. Verify available
 bandwidth, build minutes and instance hours in Render Billing → Included Usage
@@ -144,14 +143,12 @@ the private league's intended use before buying or connecting the feed.
 ## Hosted staging
 
 [Private staging](https://ltg-pilot-staging.onrender.com) is on a dedicated
-Render Free web service with automatic deploys off. The health route passed
-over HTTPS. The site gate and anonymous season API returned 401, and the
-gate rejected an incorrect code. The connected Neon staging database still
-has zero scheduled events and zero teams. The 2027 season remains a draft.
+Render Free web service with automatic deploys off. The 2027 season
+remains a draft and the pilot event will be entered manually.
 
-The service has a staging-only Resend key and a verified sender domain.
-The ten allowlist slots are reserved addresses until the actual roster is
-entered privately in Render. An app-to-inbox test is pending with an invited
-tester. The access code is stored in the staging service's environment as
-`LTG_PILOT_PASSCODE`. Keep it out of Git and share it through a private
-channel. [Render service settings](https://dashboard.render.com/web/srv-dcqq6bflk1mc73c1e43g)
+The service uses the verified sender domain and a staging-only Resend key.
+The first tester is on the allowlist. Keep the other nine slots reserved
+until their addresses are entered privately. Visiting staging opens the
+email sign-in page. Only a verified invite creates a cookie that can open
+private tournament pages or API routes. An app-to-inbox test with the first
+tester is pending. [Render service settings](https://dashboard.render.com/web/srv-dcqq6bflk1mc73c1e43g)
