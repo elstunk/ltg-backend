@@ -235,3 +235,12 @@ the Render revision if needed. The practice tables can stay in place without
 affecting regular event records.
 
 [2026 Masters result](https://www.espn.com/golf/leaderboard/_/tournamentId/401811941)
+
+### Compare rosters
+
+The replay includes each team's cumulative golfer contributions in the
+round standings. The separate league comparison endpoint lists submitted
+rosters only for members of that league and only after the tournament's
+first tee. It reuses the scoring engine for completed rounds and includes
+finish bonuses after official publication. Neither comparison writes picks
+or results.

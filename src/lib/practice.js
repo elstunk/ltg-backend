@@ -69,20 +69,22 @@ export function practiceView(fixture, stored, teamName) {
     id, roundScores.map(scores => scores[id] ?? null)
   ]));
   const finishResults = finished ? fixture.finishes : null;
-  const golferPoints = played ? Object.fromEntries(scoreTeamGolfers({id:0,...progress},roundScores,finishResults)
-    .golfers.map(({id,points:earned}) => [id,earned])) : {};
   const lows = roundScores.map(round => Math.min(...Object.values(round)));
   const teams = played ? [
     {id:0,...progress},
     ...fixture.opponents.map((name,index) => sampleEntry(fixture,tiers,name,index,played))
   ] : [];
   const leaderboard = played ? scoreTeams(teams,roundScores,finishResults).map(row => {
-    const { captain, roster, starters } = teams[row.entry_id];
+    const team = teams[row.entry_id];
+    const { captain, roster, starters } = team;
     const lastStarters = starters[played];
+    const earned = new Map(scoreTeamGolfers(team,roundScores,finishResults).golfers.map(golfer => [golfer.id,golfer.points]));
     return { id:row.entry_id, name:names[row.entry_id], rank:row.rank, total:row.total,
       captainPoints:row.captain_points, daily:row.daily, bonus:row.bonus,
-      roster:roster.map(id => ({id,captain:id === captain,starter:lastStarters.includes(id)})) };
+      roster:roster.map(id => ({id,captain:id === captain,starter:lastStarters.includes(id),points:earned.get(id)})) };
   }) : [];
+  const own = leaderboard.find(team => team.id === 0);
+  const golferPoints = Object.fromEntries((own?.roster ?? []).map(golfer => [golfer.id,golfer.points]));
   return { title:fixture.title, source:fixture.source, golfers, teams:names, roundCount:fixture.rounds.length,
     version:stored?.version ?? 0, played, finished, lows, leaderboard,
     roster:progress.roster, captain:progress.captain, starters:starters[played] ?? [], golferPoints, golferRounds };

@@ -2,6 +2,7 @@ import { leagueTeamHistory } from '../lib/league-stats.js';
 import { standings } from '../lib/season.js';
 import { cents, linkArchiveTeams, prepareArchive } from '../lib/league-archive.js';
 import { registerPractice } from './practice.js';
+import { scoreTeamGolfers } from '../lib/scoring.js';
 
 const id = value => /^[1-9]\d{0,9}$/.test(value) && Number(value) <= 2147483647;
 const clean = value => typeof value === 'string' ? value.trim() : '';
@@ -51,6 +52,44 @@ export function registerLeagues(app, account) {
   }
 
   registerPractice(app,membership);
+
+  app.get('/leagues/:leagueId/tournaments/:eventId/rosters', async (req, reply) => {
+    const league = await membership(req,reply);
+    if (!league) return reply;
+    if (!id(req.params.eventId)) return unavailable(reply);
+    reply.header('Cache-Control','private, no-store');
+    const {rows:[event]} = await db.query(`SELECT t.id,t.name,f.round_no,r.regulation,r.finishes,
+        COALESCE(f.starts_at<=clock_timestamp(),false) AS revealed
+      FROM ltg_league_events e JOIN tournaments t ON t.id=e.tournament_id
+      LEFT JOIN ltg_fields f ON f.tournament_id=t.id LEFT JOIN ltg_results r ON r.tournament_id=t.id
+      WHERE e.league_id=$1 AND e.tournament_id=$2 AND e.enabled`, [league.id,req.params.eventId]);
+    if (!event) return unavailable(reply);
+    const summary = {name:event.name, revealed:event.revealed, round:event.round_no,
+      scoredRounds:event.regulation?.length ?? 0, final:Boolean(event.finishes), ownTeamId:league.team_id};
+    if (!event.revealed) return {...summary,teams:[]};
+    const {rows} = await db.query(`SELECT lm.id,lm.team_name,m.roster AS ids,m.starters,m.captain,
+        (SELECT jsonb_agg(jsonb_build_object('id',p.player_id,'name',p.name,'tier',f.tiers->>p.player_id)
+          ORDER BY p.name) FROM players p WHERE p.player_id=ANY(m.roster)) AS roster
+      FROM ltg_league_events e JOIN ltg_fields f ON f.tournament_id=e.tournament_id
+      JOIN ltg_teams m ON m.tournament_id=e.tournament_id AND m.version>0
+      JOIN ltg_league_members lm ON lm.league_id=e.league_id AND lm.user_id=m.user_id
+        AND lm.joined_at<=f.starts_at
+      WHERE e.league_id=$1 AND e.tournament_id=$2 AND e.enabled AND f.starts_at<=clock_timestamp()
+      ORDER BY lm.team_name,lm.id`, [league.id,event.id]);
+    const teams = rows.map(row => {
+      const round = event.finishes ? event.regulation.length : event.round_no;
+      const latest = Math.max(0,...Object.keys(row.starters).map(Number).filter(n => n<=round));
+      const starters = row.starters[latest] ?? [];
+      const score = summary.scoredRounds ? scoreTeamGolfers({
+        id:row.id, roster:row.ids, captain:row.captain, starters:row.starters
+      }, event.regulation, event.finishes) : null;
+      const byGolfer = new Map(score?.golfers.map(golfer => [golfer.id,golfer.points]));
+      return {id:row.id,name:row.team_name,total:score?.result.total ?? null,
+        roster:(row.roster ?? []).map(golfer => ({...golfer,captain:golfer.id===row.captain,
+          starter:starters.includes(golfer.id),points:byGolfer.get(golfer.id) ?? null}))};
+    });
+    return {...summary,teams};
+  });
 
   app.get('/leagues/:leagueId/history', async (req, reply) => {
     const league = await membership(req, reply);

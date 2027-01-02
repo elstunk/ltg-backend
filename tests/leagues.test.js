@@ -146,6 +146,12 @@ test('league creation, private invitations, tournament selection and team golfer
     for (const user of [users[1],users[2]])
       await db.query(`INSERT INTO ltg_teams(tournament_id,user_id,roster,starters,captain,version)
         VALUES ($1,$2,$3,$4,$5,1)`, [event,user.id,roster,JSON.stringify(lineup.starters),lineup.captain]);
+    const comparison = choose+'/rosters';
+    const waiting = await request('GET',comparison,0);
+    assert.equal(waiting.headers['cache-control'],'private, no-store');
+    assert.equal(waiting.json().revealed,false);
+    assert.deepEqual(waiting.json().teams,[]);
+    assert.equal((await request('GET',comparison,2)).statusCode,404);
     const teamPath = path+'/teams/'+joined.json().id;
     assert.equal((await request('PATCH',teamPath,1,{name:'Renamed Pines'})).statusCode,200);
     assert.equal((await request('GET',teamPath,0)).json().career.finalGroup,11.25);
@@ -162,6 +168,11 @@ test('league creation, private invitations, tournament selection and team golfer
     assert.equal(live.roster.length,8);
     assert.equal('starters' in live,false);
     assert.deepEqual(live.golferResults,[]);
+    const afterTee = (await request('GET',comparison,0)).json();
+    assert.equal(afterTee.revealed,true);
+    assert.deepEqual(afterTee.teams.map(row=>row.id),[joined.json().id]);
+    assert.equal(afterTee.teams[0].total,null);
+    assert.equal(afterTee.teams[0].roster.find(row=>row.captain).starter,true);
     assert.equal((await request('PATCH',choose,0,{enabled:false})).statusCode,409);
     assert.equal((await request('PATCH',publishedValue,0,{valueCents:1})).statusCode,409);
 
@@ -174,6 +185,12 @@ test('league creation, private invitations, tournament selection and team golfer
     assert.equal(final.points,72.5);
     assert.equal(final.golferResults.find(g=>g.id==='league-0').captainExtra,8.5);
     assert.equal(final.golferResults.find(g=>g.id==='league-8').started,true);
+    const compared = (await request('GET',comparison,0)).json();
+    assert.equal(compared.final,true);
+    assert.equal(compared.teams[0].total,final.points);
+    assert.deepEqual(compared.teams[0].roster.find(row=>row.id==='league-0'),{
+      id:'league-0',name:'league-0',tier:'A',captain:true,starter:false,points:42.5
+    });
     const personal = await request('GET',history,1);
     assert.equal(personal.headers['cache-control'],'private, no-store');
     assert.deepEqual(personal.json().events,[{
