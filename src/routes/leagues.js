@@ -544,12 +544,16 @@ export function registerLeagues(app, account, oneDrive = null) {
       ORDER BY s.season DESC,s.segment DESC,s.slot DESC`, [team.user_id,team.joined_at,own,league.id]);
     await oneDrive?.refresh(league.id).catch(()=>{});
     const archive = league.has_history ? await archiveFor(league.id) : null;
-    const career = archive && linkArchiveTeams(archive.teams, await memberTeams(league.id))
-      .find(row => row.memberId === team.id);
+    const archiveTeams = archive ? linkArchiveTeams(archive.teams, await memberTeams(league.id)) : [];
+    const career = archiveTeams.find(row => row.memberId === team.id);
+    const longestActiveDrought = archiveTeams.filter(row => row.active && Number.isFinite(row.lastTournamentWin))
+      .sort((a,b) => b.lastTournamentWin-a.lastTournamentWin || a.team.localeCompare(b.team))[0];
     reply.header('Cache-Control', 'private, no-store');
     const historicalResults = career ? (archive.results ?? []).filter(result => result.winner === career.manager) : [];
     return {id:team.id,name:team.team_name,logo:team.logo,leagueName:league.name,own,entries:leagueTeamHistory(rows),
-      career:career ? {...career,snapshotDate:archive.snapshotDate} : null, historicalResults, hasHistory:league.has_history};
+      career:career ? {...career,snapshotDate:archive.snapshotDate} : null, historicalResults, hasHistory:league.has_history,
+      longestActiveDrought:longestActiveDrought ? {team:longestActiveDrought.team,
+        lastTournamentWin:longestActiveDrought.lastTournamentWin} : null};
   });
 
   app.patch('/leagues/:leagueId/teams/:teamId', async (req, reply) => {

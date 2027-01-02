@@ -26,6 +26,34 @@ export function current(team, now) {
     cutProtection:team.cut_protection, cutPriority:team.cut_priority, cutSwaps:team.cut_swaps };
 }
 
+export function cutCheck(team, lineup, budget) {
+  const cuts = lineup.roster.filter(id => lineup.cut.includes(id));
+  if (!lineup.roster.length || !lineup.cut.length) return null;
+  const complete = team.status === 'completed';
+  return { round:lineup.round, complete, cuts:cuts.map(id => {
+    const afterRound = team.cut_after_round[id];
+    const starter = lineup.starters.includes(id);
+    const protection = (lineup.cutSwaps ?? []).find(swap => swap.outgoing === id) ?? null;
+    const options = [];
+    let awaitingTee = false;
+    if (starter && !complete && lineup.round > afterRound && !lineup.locked.includes(id)) {
+      const outgoingTee = Date.parse(team.tee_times[id]);
+      for (const incoming of lineup.roster) {
+        if (team.tiers[incoming] !== team.tiers[id] || lineup.starters.includes(incoming) ||
+          cuts.includes(incoming) || lineup.withdrawn.includes(incoming) ||
+          (budget.otherStarts?.[incoming] ?? 0) >= 3) continue;
+        const tee = Date.parse(team.tee_times[incoming]);
+        if (!Number.isFinite(tee)) awaitingTee = true;
+        if (!lineup.locked.includes(incoming) && Number.isFinite(tee)) {
+          options.push({id:incoming, locksAt:new Date(Math.min(tee,
+            Number.isFinite(outgoingTee) ? outgoingTee : tee)).toISOString()});
+        }
+      }
+    }
+    return {id, afterRound, starter, protection, options, awaitingTee, locked:lineup.locked.includes(id)};
+  }) };
+}
+
 function valid(ids, tiers, counts) {
   return Array.isArray(ids) && ids.length === counts[1] * 2 && new Set(ids).size === ids.length &&
     ids.every(id => typeof id === 'string' && Object.hasOwn(tiers, id)) &&

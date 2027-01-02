@@ -1,5 +1,5 @@
-import { availability } from '../lib/season.js';
-import { current, validate } from '../lib/rosters.js';
+import { availability, remainingSegmentEvents } from '../lib/season.js';
+import { current, cutCheck, validate } from '../lib/rosters.js';
 import { scoreHistoryGolfers } from '../lib/league-stats.js';
 import { scoreTeamGolfers } from '../lib/scoring.js';
 
@@ -25,6 +25,21 @@ export function registerTeams(app, account) {
     if (!rows.length) reply.code(409).send({ error: 'No active team. Draft retained.' });
     return rows[0];
   }
+  async function cutReport(team, lineup, budget) {
+    const report = cutCheck(team, lineup, budget);
+    if (!report) return null;
+    if (!report.cuts.length) return {...report,names:{}};
+    const {rows} = await db.query('SELECT player_id,name FROM players WHERE player_id=ANY($1)', [lineup.roster]);
+    return {...report, names:Object.fromEntries(rows.map(row => [row.player_id,row.name]))};
+  }
+  app.get('/team/:id/cut-check', async (req,reply) => {
+    const team = await find(req,reply);
+    if (!team) return reply;
+    reply.header('Cache-Control', 'private, no-store');
+    const lineup = current(team, Date.parse(team.checked_at));
+    return {cutCheck:lineup.roster.length && lineup.cut.length
+      ? await cutReport(team,lineup,await availability(db,team)) : null};
+  });
   app.get('/team/:id', async (req,reply) => {
     const team = await find(req,reply,true);
     if (!team) return reply;
@@ -35,7 +50,9 @@ export function registerTeams(app, account) {
       bonus:team.finishes ? golfer.finishBonus : null
     })) : [];
     reply.header('Cache-Control', 'private, no-store');
-    return { ...current(team, Date.parse(team.checked_at)), ...await availability(db,team), golferScores };
+    const lineup = current(team, Date.parse(team.checked_at));
+    const [budget,remainingEvents] = await Promise.all([availability(db,team),remainingSegmentEvents(db,team)]);
+    return { ...lineup, ...budget, remainingEvents, golferScores, cutCheck:await cutReport(team,lineup,budget) };
   });
   app.get('/team/golfers/:playerId/history', async (req, reply) => {
     const user = await account(req);

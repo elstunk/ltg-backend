@@ -78,3 +78,21 @@ export async function availability(db, team) {
     otherStarts:Object.fromEntries(rows.filter(r=>r.player_id && Number(r.used)>0).map(r=>[r.player_id,Number(r.used)])),
     thisEvent:rows.filter(r => r.included).map(r => r.player_id) };
 }
+
+export async function remainingSegmentEvents(db, team) {
+  const {rows} = await db.query(`SELECT DISTINCT t.id,t.name,s.slot
+    FROM ltg_schedule current_event
+    JOIN ltg_schedule s ON s.season=current_event.season AND s.segment=current_event.segment
+      AND s.slot>current_event.slot
+    JOIN tournaments t ON t.id=s.tournament_id
+    JOIN ltg_league_events e ON e.tournament_id=t.id AND e.enabled
+    JOIN ltg_league_events own_event ON own_event.league_id=e.league_id
+      AND own_event.tournament_id=current_event.tournament_id AND own_event.enabled
+    JOIN ltg_league_members m ON m.league_id=e.league_id AND m.user_id=$1
+    LEFT JOIN ltg_fields f ON f.tournament_id=t.id
+    WHERE current_event.tournament_id=$2 AND t.status='upcoming'
+      AND (f.starts_at IS NULL OR f.starts_at>clock_timestamp())
+      AND (t.start_date IS NULL OR t.start_date>=CURRENT_DATE OR f.starts_at IS NOT NULL)
+    ORDER BY s.slot`, [team.user_id,team.tournament_id]);
+  return rows.map(({id,name}) => ({id,name}));
+}
