@@ -34,8 +34,9 @@ function sampleEntry(fixture, tiers, name, index, through) {
   return { id:index+1, roster:picks.flat(), captain:order.find(id => starters[1].includes(id)), starters };
 }
 
-export function advancePractice(fixture, stored, change) {
+export function advancePractice(fixture, stored, change, {reveal = true} = {}) {
   const progress = stored?.progress ?? empty;
+  if (!reveal && progress.played) return {error:'The practice tournament has already started.'};
   const round = progress.played + 1;
   if (round > fixture.rounds.length) return {error:'This replay is finished.'};
   const tiers = practiceTiers(fixture);
@@ -50,7 +51,7 @@ export function advancePractice(fixture, stored, change) {
     starts_at:nextTee,status:round === 1 ? 'upcoming' : 'live'
   }, {...change, revision:1}, now);
   if (error) return {error};
-  return { progress:{ roster:change.roster, captain:change.captain, played:round,
+  return { progress:{ roster:change.roster, captain:change.captain, played:reveal ? round : 0,
     starters:{...progress.starters,[round]:change.starters} } };
 }
 
@@ -92,5 +93,5 @@ export function practiceView(fixture, stored, teamName) {
   const golferPoints = Object.fromEntries((own?.roster ?? []).map(golfer => [golfer.id,golfer.points]));
   return { title:fixture.title, source:fixture.source, golfers, teams:names, roundCount:fixture.rounds.length,
     version:stored?.version ?? 0, played, finished, lows, leaderboard,
-    roster:progress.roster, captain:progress.captain, starters:starters[played] ?? [], golferPoints, golferRounds };
+    roster:progress.roster, captain:progress.captain, starters:starters[played || 1] ?? [], golferPoints, golferRounds };
 }

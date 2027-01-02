@@ -42,6 +42,14 @@ export function registerPractice(app, membership) {
     return persist(data,result.progress,reply);
   });
 
+  app.put(path + '/lineup', async (req,reply) => {
+    const data = await load(req,reply);
+    if (!data) return reply;
+    const result = advancePractice(data.fixture,data.stored,req.body,{reveal:false});
+    if (result.error) return reply.code(409).send({ error:result.error });
+    return persist(data,result.progress,reply);
+  });
+
   app.post(path + '/reset', async (req,reply) => {
     const data = await load(req,reply);
     if (!data) return reply;

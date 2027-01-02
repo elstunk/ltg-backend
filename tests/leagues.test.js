@@ -77,10 +77,21 @@ test('league creation, private invitations, tournament selection and team golfer
       fixture.golfers.filter(p=>tiers[p.id]===tier).slice(0,[2,4,2][index]).map(p=>p.id));
     const picks = {roster:practiceRoster,starters:[0,2,3,6].map(i=>practiceRoster[i]),captain:practiceRoster[0],round:1,version:0};
     const practiceRound = replay+'/round';
+    const practiceLineup = replay+'/lineup';
     assert.equal((await request('POST',practiceRound,1,{...picks,captain:null})).statusCode,409);
     assert.equal((await request('POST',practiceRound,1,{...picks,roster:practiceRoster.slice(0,7)})).statusCode,409);
     assert.equal((await request('POST',practiceRound,1,{...picks,starters:practiceRoster.slice(0,4)})).statusCode,409);
-    const result = await request('POST',practiceRound,1,picks);
+    assert.equal((await request('PUT',practiceLineup,2,picks)).statusCode,404);
+    assert.equal((await request('PUT',practiceLineup,1,{...picks,captain:null})).statusCode,409);
+    const saved = await request('PUT',practiceLineup,1,picks);
+    assert.equal(saved.statusCode,200);
+    assert.equal(saved.json().played,0);
+    assert.deepEqual(saved.json().leaderboard,[]);
+    assert.deepEqual(saved.json().lows,[]);
+    assert(saved.json().golfers.every(golfer=>saved.json().golferRounds[golfer.id].length===0));
+    assert.deepEqual((await request('GET',replay,1)).json().starters,picks.starters);
+    assert.equal((await request('PUT',practiceLineup,1,picks)).statusCode,409);
+    const result = await request('POST',practiceRound,1,{...picks,version:saved.json().version});
     assert.equal(result.statusCode,200);
     assert.equal(result.json().leaderboard.length,12);
     assert.deepEqual(result.json().lows,[65]);
@@ -97,7 +108,8 @@ test('league creation, private invitations, tournament selection and team golfer
     }
     assert.equal(result.json().leaderboard.find(row=>row.id===0).name,'The Pines');
     assert.equal((await request('POST',practiceRound,1,picks)).statusCode,409);
-    assert.equal((await request('POST',practiceRound,1,{...picks,round:2,version:1,captain:practiceRoster[1]})).statusCode,409);
+    assert.equal((await request('PUT',practiceLineup,1,{...picks,version:result.json().version})).statusCode,409);
+    assert.equal((await request('POST',practiceRound,1,{...picks,round:2,version:result.json().version,captain:practiceRoster[1]})).statusCode,409);
     assert.equal((await request('GET',replay,0)).json().played,0);
     const resumed = await request('GET',replay,1);
     assert.equal(resumed.headers['cache-control'],'private, no-store');
