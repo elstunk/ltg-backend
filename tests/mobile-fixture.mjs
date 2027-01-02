@@ -16,7 +16,8 @@ const host = process.env.LTG_TEST_SOCKET;
 assert(host?.startsWith('/tmp/'));
 const db = new pg.Client({host,port:5432,user:process.env.LTG_TEST_USER,database:'ltg_handoff',ssl:false});
 const app = Fastify();
-const origin = 'http://127.0.0.1:4218';
+const origin = process.env.PREVIEW_URL ?? 'http://127.0.0.1:4218';
+assert(/^http:\/\/127\.0\.0\.1:\d+$/.test(origin));
 let link;
 await db.connect();
 try {
