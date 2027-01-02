@@ -2,6 +2,7 @@ import { leagueTeamHistory, openingRoundBenchReport } from '../lib/league-stats.
 import { standings } from '../lib/season.js';
 import { cents, linkArchiveTeams, prepareArchive } from '../lib/league-archive.js';
 import { registerPractice } from './practice.js';
+import { registerCup } from './league-cup.js';
 import { rankTournamentResults, scoreTeamGolfers } from '../lib/scoring.js';
 
 const messageKey = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i;
@@ -63,6 +64,7 @@ export function registerLeagues(app, account, oneDrive = null) {
   }
 
   registerPractice(app,membership);
+  registerCup(app,membership,commissionerFor);
 
   if (oneDrive) {
     const path = '/leagues/:leagueId/onedrive';
@@ -346,6 +348,7 @@ export function registerLeagues(app, account, oneDrive = null) {
       'SELECT EXISTS(SELECT 1 FROM ltg_practice_events WHERE league_id=$1) AS has_practice',[league.id]);
     const {user_id,...summary} = league;
     let winRuns = new Map();
+    const segmentScores = new Map();
     const boards = standings(rows, (event, results, entries) => {
       if (Date.parse(event.starts_at) > Date.now()) return;
       const advancing = new Map();
@@ -355,10 +358,66 @@ export function registerLeagues(app, account, oneDrive = null) {
         advancing.set(manager, ((winRuns.get(manager) ?? 0) + 1) % 3);
       }
       if (advancing.size) winRuns = advancing;
+      for (const result of results) {
+        const manager = entries.get(result.entry_id).manager;
+        const key = event.segment + ':' + manager;
+        const scores = segmentScores.get(key) ?? [];
+        scores.push({id:event.tournament_id, name:event.name, points:result.total});
+        segmentScores.set(key,scores);
+      }
+    });
+    boards.slice(1).forEach((board,index) => {
+      for (const row of board) {
+        const events = segmentScores.get((index+1) + ':' + row.manager) ?? [];
+        const firstLow = events.findIndex(event => event.points === row.dropped);
+        row.events = events.map((event,eventIndex) => ({...event,dropped:eventIndex === firstLow}));
+      }
     });
     const turkeyWatch = teams.filter(team => winRuns.get(team.id) === 2).map(team => team.team_name);
     if (archive) reply.header('Cache-Control', 'private, no-store');
     return {...summary,has_practice,teams,archiveTeams,seasons,season,events,boards,turkeyWatch};
+  });
+
+  app.get('/leagues/:leagueId/start-budget', async (req, reply) => {
+    const league = await membership(req,reply);
+    if (!league) return reply;
+    const year = Number(req.query.season);
+    const segment = Number(req.query.segment);
+    if (!Number.isSafeInteger(year) || year < 2000 || year > 2200 || ![1,2,3].includes(segment))
+      return bad(reply,'Choose a season and segment');
+    reply.header('Cache-Control','private, no-store');
+    const {rows:[budget]} = await db.query(`WITH events AS (
+      SELECT s.tournament_id,t.name,t.status,r.finishes,f.tiers
+      FROM ltg_league_events e JOIN ltg_schedule s USING(tournament_id)
+      JOIN tournaments t ON t.id=s.tournament_id
+      LEFT JOIN ltg_fields f ON f.tournament_id=s.tournament_id
+      LEFT JOIN ltg_results r ON r.tournament_id=s.tournament_id
+      WHERE e.league_id=$1 AND e.enabled AND s.season=$2 AND s.segment=$3
+    ), used AS (
+      SELECT u.player_id,t.name,u.tournament_id,
+        NOT (coalesce(t.status='completed',false) OR w.player_id IS NOT NULL OR
+          EXISTS (SELECT 1 FROM jsonb_each(m.starters) a
+            WHERE a.value ? u.player_id AND (a.key::int < f.round_no OR
+              (a.key::int = f.round_no AND coalesce((f.tee_times->>u.player_id)::timestamptz<=clock_timestamp(),false))))) AS reserved
+      FROM ltg_starts u JOIN tournaments t ON t.id=u.tournament_id
+      JOIN ltg_fields f ON f.tournament_id=u.tournament_id
+      JOIN ltg_teams m ON m.tournament_id=u.tournament_id AND m.user_id=u.user_id
+      LEFT JOIN ltg_withdrawal_starts w ON w.team_id=m.id AND w.player_id=u.player_id
+      WHERE u.user_id=$4 AND u.season=$2 AND u.segment=$3
+    ), golfers AS (
+      SELECT player_id FROM used
+      UNION
+      SELECT jsonb_object_keys(tiers) FROM events WHERE finishes IS NULL AND status IS DISTINCT FROM 'completed'
+    ), totals AS (
+      SELECT p.player_id,p.name,count(u.tournament_id) FILTER(WHERE NOT u.reserved) AS used,
+        count(u.tournament_id) FILTER(WHERE u.reserved) AS reserved
+      FROM golfers g JOIN players p ON p.player_id=g.player_id
+      LEFT JOIN used u ON u.player_id=g.player_id GROUP BY p.player_id,p.name
+    )
+    SELECT (SELECT count(*)::int FROM events WHERE finishes IS NULL AND status IS DISTINCT FROM 'completed') AS remaining,
+      coalesce((SELECT jsonb_agg(jsonb_build_object('id',player_id,'name',name,'used',used,'reserved',reserved)
+        ORDER BY used+reserved DESC,name,player_id) FROM totals),'[]') AS golfers`, [league.id,year,segment,league.user_id]);
+    return budget;
   });
 
   app.get('/leagues/:leagueId/settings', async (req, reply) => {

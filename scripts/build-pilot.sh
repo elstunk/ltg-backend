@@ -3,7 +3,7 @@ set -euo pipefail
 
 backend_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 frontend_dir="$(mktemp -d)"
-frontend_commit=963caa2d6b8c1d334ede3cafb32bc342e391d45d
+frontend_commit=5c363c9799624c3de5dfd17d371fadae534423c0
 
 cd "$backend_dir"
 npm ci --include=dev --no-audit --no-fund
