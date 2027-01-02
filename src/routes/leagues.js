@@ -1,9 +1,10 @@
-import { leagueTeamHistory, openingRoundBenchReport } from '../lib/league-stats.js';
+import { leagueTeamHistory, benchReceipts, chalkBenchmark } from '../lib/league-stats.js';
 import { standings } from '../lib/season.js';
 import { cents, linkArchiveTeams, prepareArchive } from '../lib/league-archive.js';
 import { registerPractice } from './practice.js';
 import { registerCup } from './league-cup.js';
 import { registerRoundCalls } from './round-calls.js';
+import { registerYardageBook } from './yardage-book.js';
 import { rankTournamentResults, scoreTeamGolfers, scoringTrials } from '../lib/scoring.js';
 
 const messageKey = /^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/i;
@@ -79,6 +80,7 @@ export function registerLeagues(app, account, oneDrive = null) {
   registerPractice(app,membership);
   registerCup(app,membership,commissionerFor);
   registerRoundCalls(app,membership);
+  registerYardageBook(app,membership);
 
   if (oneDrive) {
     const path = '/leagues/:leagueId/onedrive';
@@ -173,23 +175,20 @@ export function registerLeagues(app, account, oneDrive = null) {
     if (!league) return reply;
     if (!id(req.params.eventId)) return unavailable(reply);
     reply.header('Cache-Control','private, no-store');
-    const {rows:[event]} = await db.query(`SELECT t.id,t.name,f.round_no,r.regulation,r.finishes,r.eagles,r.updated_at,
+    const {rows:[event]} = await db.query(`SELECT t.id,t.name,f.round_no,f.round_sheets,f.cut_after_round,f.withdrawn_in_round,
+        r.regulation,r.finishes,r.eagles,r.updated_at,
+        (SELECT jsonb_object_agg(round.key, round.value->(m.id::text)) FROM jsonb_each(r.round_budgets) round
+          JOIN ltg_teams m ON m.tournament_id=t.id AND m.user_id=$3
+          WHERE round.value ? m.id::text) AS bench_budgets,
         COALESCE(f.starts_at<=clock_timestamp(),false) AS revealed
       FROM ltg_league_events e JOIN tournaments t ON t.id=e.tournament_id
       LEFT JOIN ltg_fields f ON f.tournament_id=t.id LEFT JOIN ltg_results r ON r.tournament_id=t.id
-      WHERE e.league_id=$1 AND e.tournament_id=$2 AND e.enabled`, [league.id,req.params.eventId]);
+      WHERE e.league_id=$1 AND e.tournament_id=$2 AND e.enabled`, [league.id,req.params.eventId,league.user_id]);
     if (!event) return unavailable(reply);
     const summary = {name:event.name, revealed:event.revealed, round:event.round_no,
       scoredRounds:event.regulation?.length ?? 0, final:Boolean(event.finishes), ownTeamId:league.team_id};
     if (!event.revealed) return {...summary,teams:[]};
-    const {rows} = await db.query(`SELECT lm.id,lm.team_name,m.roster AS ids,m.starters,m.captain,f.withdrawn,
-        CASE WHEN lm.id=$3 AND $4 THEN ARRAY(
-          SELECT u.player_id FROM ltg_schedule s JOIN ltg_starts u ON u.season=s.season AND u.segment=s.segment
-          JOIN ltg_fields prior ON prior.tournament_id=u.tournament_id
-          WHERE s.tournament_id=e.tournament_id AND u.user_id=m.user_id AND u.player_id=ANY(m.roster)
-            AND prior.starts_at<f.starts_at
-          GROUP BY u.player_id HAVING count(*)>=3
-        ) END AS exhausted,
+    const {rows} = await db.query(`SELECT lm.id,lm.team_name,m.roster AS ids,m.starters,m.captain,
         (SELECT jsonb_agg(jsonb_build_object('id',p.player_id,'name',p.name,'tier',f.tiers->>p.player_id)
           ORDER BY p.name) FROM players p WHERE p.player_id=ANY(m.roster)) AS roster
       FROM ltg_league_events e JOIN ltg_fields f ON f.tournament_id=e.tournament_id
@@ -197,7 +196,7 @@ export function registerLeagues(app, account, oneDrive = null) {
       JOIN ltg_league_members lm ON lm.league_id=e.league_id AND lm.user_id=m.user_id
         AND lm.joined_at<=f.starts_at
       WHERE e.league_id=$1 AND e.tournament_id=$2 AND e.enabled AND f.starts_at<=clock_timestamp()
-      ORDER BY lm.team_name,lm.id`, [league.id,event.id,league.team_id,summary.final]);
+      ORDER BY lm.team_name,lm.id`, [league.id,event.id]);
     const scored = rows.map(row => ({row, score:summary.scoredRounds ? scoreTeamGolfers({
       id:row.id, roster:row.ids, captain:row.captain, starters:row.starters
     }, event.regulation, event.finishes, {includeDaily:true}) : null}));
@@ -222,8 +221,10 @@ export function registerLeagues(app, account, oneDrive = null) {
       id:row.id, roster:row.ids, captain:row.captain, starters:row.starters
     })),event.regulation,event.finishes,event.eagles) : null;
     const own = rows.find(row => row.id === league.team_id);
-    return {...summary,teams,trials,scoresUpdatedAt:event.updated_at, ...(own && summary.final ?
-      { openingRoundBench:openingRoundBenchReport(own,event.regulation) } : {})};
+    return {...summary,teams,trials,scoresUpdatedAt:event.updated_at,
+      chalk:chalkBenchmark(rows,event.regulation,event.finishes),
+      bench:own && summary.scoredRounds ? benchReceipts(own,event.regulation,event.round_sheets,
+        event.bench_budgets,event.cut_after_round,event.withdrawn_in_round) : []};
   });
 
   app.get('/leagues/:leagueId/history', async (req, reply) => {

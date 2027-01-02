@@ -7,8 +7,9 @@ export async function publish(db, tournament, odds, teeTimes) {
   if (times.some(t => typeof t !== 'string' || !/(Z|[+-]\d\d:\d\d)$/.test(t) || !Number.isFinite(Date.parse(t))))
     throw new Error('Missing zoned first-round tee time');
   const start = new Date(Math.min(...times.map(Date.parse))).toISOString();
-  const result = await db.query(`INSERT INTO ltg_fields(tournament_id,starts_at,tiers,tee_times)
-    SELECT $1,$2,$3,$4 WHERE $2::timestamptz>clock_timestamp()
+  const result = await db.query(`INSERT INTO ltg_fields(tournament_id,starts_at,tiers,tee_times,round_sheets)
+    SELECT $1,$2,$3,$4,jsonb_build_object('1',jsonb_build_object(
+      'openedAt',clock_timestamp(),'teeTimes',$4::jsonb)) WHERE $2::timestamptz>clock_timestamp()
     AND (SELECT array_agg(player_id ORDER BY player_id) FROM tournament_players
       WHERE tournament_id=$1 AND listed)=(SELECT array_agg(key ORDER BY key) FROM jsonb_object_keys($3::jsonb) AS key)
     ON CONFLICT DO NOTHING RETURNING tournament_id`, [tournament,start,JSON.stringify(tiers),JSON.stringify(teeTimes)]);
@@ -74,7 +75,9 @@ export async function nextRound(db, tournament, round, times) {
   if (!Number.isInteger(round) || round < 2 || !times || !Object.keys(times).length ||
     Object.values(times).some(t => typeof t !== 'string' || !/(Z|[+-]\d\d:\d\d)$/.test(t) ||
       !Number.isFinite(Date.parse(t)))) throw new Error('Invalid round schedule');
-  const result = await db.query(`UPDATE ltg_fields SET round_no=$2,tee_times=$3,revision=revision+1
+  const result = await db.query(`UPDATE ltg_fields SET round_no=$2,tee_times=$3,revision=revision+1,
+      round_sheets=round_sheets || jsonb_build_object($2::int::text,jsonb_build_object(
+        'openedAt',clock_timestamp(),'teeTimes',$3::jsonb))
     WHERE tournament_id=$1 AND round_no=$2-1 AND starts_at<=clock_timestamp()
     AND EXISTS (SELECT FROM tournaments WHERE id=$1 AND status<>'completed')
     AND NOT EXISTS (SELECT FROM jsonb_object_keys($3::jsonb) AS key WHERE NOT tiers ? key)

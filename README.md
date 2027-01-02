@@ -199,3 +199,19 @@ Publish verified counts with
 Supply one map per completed regulation round, including zero counts for
 every golfer who completed that round. Count eagles and better, excluding
 playoff holes. The separate eagle standings require complete coverage.
+
+### Chalk, Bench Receipt and Yardage Book
+
+The tournament roster response supplies a round-by-round Chalk benchmark
+after first tee. Tied popularity counts use player ID order. Chalk follows the
+most-picked captain for the tournament, and uses normal LTG starter and finish
+scoring on the golfers chosen for each round.
+
+The receipt uses tee sheets recorded by `publish` and `nextRound`, plus the
+manager’s other segment uses and reservations when the round was first scored.
+Score corrections keep those snapshots. If the historical records are missing,
+the receipt cannot establish an eligible swap.
+
+Yardage Book notes are private at creation. Members can opt in to sharing
+a note when scores for its round are published. Edits close at the first
+confirmed tee time and can be cleared before then by saving a blank note.

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { rankField, validate } from './rosters.js';
+import { chalkBenchmark } from './league-stats.js';
 import { scoreTeamGolfers, scoreTeams, scoringTrials } from './scoring.js';
 
 const empty = { roster:[], captain:null, starters:{}, played:0 };
@@ -89,10 +90,14 @@ export function practiceView(fixture, stored, teamName) {
           daily:golfer.daily,rounds:golfer.rounds,bonus:finished ? golfer.finishBonus : null};
       }) };
   }) : [];
+  const byId = new Map(golfers.map(golfer => [golfer.id,golfer]));
+  const chalk = chalkBenchmark(teams.map(team => ({...team,
+    roster:team.roster.map(id => { const {name,tier} = byId.get(id); return {id,name,tier}; })
+  })),roundScores,finishResults);
   const own = leaderboard.find(team => team.id === 0);
   const golferPoints = Object.fromEntries((own?.roster ?? []).map(golfer => [golfer.id,golfer.points]));
   return { title:fixture.title, source:fixture.source, golfers, teams:names, roundCount:fixture.rounds.length,
-    version:stored?.version ?? 0, played, finished, lows, leaderboard,
+    version:stored?.version ?? 0, played, finished, lows, leaderboard, chalk,
     trials:played ? scoringTrials(teams,roundScores,finishResults,null) : null,
     roster:progress.roster, captain:progress.captain, starters:starters[played || 1] ?? [], golferPoints, golferRounds };
 }

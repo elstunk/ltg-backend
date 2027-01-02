@@ -124,15 +124,32 @@ export async function publishResults(db, tournament, regulation, finishes = null
         ranks.some(n => n <= 3 && ranks.filter(other => other < n).length !== n-1))
       throw new Error('Expected official post-playoff places including ties');
   }
-  const result = await db.query(`INSERT INTO ltg_results(tournament_id,regulation,finishes,eagles)
-    SELECT f.tournament_id,$2::jsonb,$3::jsonb,$4::jsonb FROM ltg_fields f JOIN tournaments t ON t.id=f.tournament_id
+  const result = await db.query(`WITH budgets AS (
+      SELECT coalesce(jsonb_object_agg(team.id::text,coalesce(uses.counts,'{}'::jsonb)),'{}'::jsonb) AS snapshot
+      FROM ltg_teams team LEFT JOIN LATERAL (
+        SELECT jsonb_object_agg(player_id,used) AS counts FROM (
+          SELECT u.player_id,count(*)::int AS used
+          FROM ltg_schedule s JOIN ltg_starts u USING(season,segment)
+          WHERE s.tournament_id=$1 AND u.tournament_id<>$1 AND u.user_id=team.user_id
+            AND u.player_id=ANY(team.roster) GROUP BY u.player_id
+        ) usage
+      ) uses ON true WHERE team.tournament_id=$1 AND team.version>0
+    ), by_round AS (
+      SELECT coalesce(jsonb_object_agg(n::text,budgets.snapshot),'{}'::jsonb) AS value
+      FROM budgets CROSS JOIN generate_series(
+        coalesce((SELECT jsonb_array_length(regulation) FROM ltg_results WHERE tournament_id=$1),0)+1,
+        jsonb_array_length($2::jsonb)) n
+    )
+    INSERT INTO ltg_results(tournament_id,regulation,finishes,eagles,round_budgets)
+    SELECT f.tournament_id,$2::jsonb,$3::jsonb,$4::jsonb,by_round.value FROM ltg_fields f JOIN tournaments t ON t.id=f.tournament_id CROSS JOIN by_round
     WHERE f.tournament_id=$1 AND f.starts_at<=clock_timestamp()
       AND jsonb_array_length($2::jsonb)<=f.round_no
       AND ($3::jsonb IS NULL OR t.status='completed')
     ON CONFLICT(tournament_id) DO UPDATE SET regulation=excluded.regulation,
       finishes=excluded.finishes,eagles=CASE
         WHEN excluded.eagles IS NULL AND excluded.regulation=ltg_results.regulation THEN ltg_results.eagles
-        ELSE excluded.eagles END,updated_at=now()
+        ELSE excluded.eagles END,round_budgets=excluded.round_budgets || ltg_results.round_budgets,
+      updated_at=now()
     WHERE jsonb_array_length(excluded.regulation)>=jsonb_array_length(ltg_results.regulation)
       AND (ltg_results.finishes IS NULL OR excluded.finishes IS NOT NULL)
     RETURNING tournament_id`, [tournament,JSON.stringify(regulation),finishes && JSON.stringify(finishes),eagles && JSON.stringify(eagles)]);

@@ -6,7 +6,7 @@ import { registerLeagues } from '../src/routes/leagues.js';
 import { publish } from '../src/lib/field.js';
 import { publishResults } from '../src/lib/scoring.js';
 
-test('round calls keep votes private until first tee, settle strokes and isolate round posts', {
+test('votes, round posts and Yardage Book each honor their reveal window', {
   skip:!process.env.TEST_DATABASE_URL
 }, async () => {
   const db = new pg.Client({connectionString:process.env.TEST_DATABASE_URL});
@@ -37,6 +37,21 @@ test('round calls keep votes private until first tee, settle strokes and isolate
       Object.fromEntries(golfers.map(id => [id,'2094-06-02T12:00:00Z'])));
     await db.query('INSERT INTO ltg_schedule VALUES($1,2094,1,1)',[event.id]);
     await db.query('INSERT INTO ltg_league_events(league_id,tournament_id) VALUES($1,$2)',[league,event.id]);
+    const yardage = base+'/tournaments/'+event.id+'/rounds/1/yardage';
+    const original = {body:'Save a start for a major.',share:true,version:0};
+    assert.equal((await request('PUT',yardage,0,original)).statusCode,409);
+    const lineup = JSON.stringify({1:[golfers[0],golfers[2],golfers[3],golfers[6]]});
+    for (const user of users.slice(0,2)) await db.query(`
+      INSERT INTO ltg_teams(tournament_id,user_id,roster,starters,captain,version)
+      VALUES($1,$2,$3,$4,$5,1)`,[event.id,user.id,golfers,lineup,golfers[0]]);
+    assert.equal((await request('GET',yardage,0)).json().editable,true);
+    const note = await request('PUT',yardage,0,original);
+    assert.deepEqual(note.json().mine,{...original,version:1});
+    assert.equal((await request('PUT',yardage,0,original)).statusCode,409);
+    assert.equal((await request('PUT',yardage,1,{...original,body:'Keep this private.',share:false})).statusCode,200);
+    assert.equal((await request('GET',yardage,2)).statusCode,404);
+    assert.deepEqual((await request('GET',yardage,1)).json().shared,[]);
+    assert(!JSON.stringify((await request('GET',yardage,1)).json()).includes(original.body));
     const call = base+'/tournaments/'+event.id+'/rounds/1/call';
     const general = base+'/messages';
     const thread = general+'?event='+event.id+'&round=1';
@@ -59,6 +74,9 @@ test('round calls keep votes private until first tee, settle strokes and isolate
     const before = new Date(Date.now()-3600000).toISOString();
     await db.query('UPDATE ltg_fields SET starts_at=$2,tee_times=$3 WHERE tournament_id=$1',
       [event.id,before,JSON.stringify(Object.fromEntries(golfers.map(id => [id,before])))]);
+    assert.equal((await request('GET',yardage,0)).json().editable,false);
+    assert.equal((await request('PUT',yardage,0,{...original,version:1})).statusCode,409);
+    assert.deepEqual((await request('GET',yardage,1)).json().shared,[]);
     const locked = (await request('GET',call,0)).json().call;
     assert.equal(locked.open,false);
     assert.deepEqual(locked.golfers.map(g => g.votes),[1,1]);
@@ -73,6 +91,11 @@ test('round calls keep votes private until first tee, settle strokes and isolate
     assert.equal((await request('GET',thread,1)).json().posts[0].body,post.body);
 
     await publishResults(db,event.id,[{[pair[0]]:68,[pair[1]]:70}]);
+    const publishedNotes = await request('GET',yardage,1);
+    assert.equal(publishedNotes.headers['cache-control'],'private, no-store');
+    assert.equal(publishedNotes.json().scored,true);
+    assert.deepEqual(publishedNotes.json().shared.map(n=>n.body),[original.body]);
+    assert(!JSON.stringify((await request('GET',yardage,0)).json()).includes('Keep this private.'));
     const scored = (await request('GET',call,0)).json().call;
     assert.equal(scored.winner,pair[0]);
     assert.deepEqual(scored.golfers.map(g => g.strokes),[68,70]);
