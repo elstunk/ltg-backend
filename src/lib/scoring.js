@@ -18,7 +18,7 @@ function scoreLineup(team, rounds, finishes, includeDaily = false) {
   let captainQuarters = 0;
   const golfers = new Map(team.roster.map(id => [id, {
     id, started:false, captain:id === team.captain, points:0, roundPoints:0, finishBonus:0, captainExtra:0,
-    ...(includeDaily ? {daily:Array(rounds.length).fill(0)} : {})
+    ...(includeDaily ? {daily:Array(rounds.length).fill(0),rounds:[]} : {})
   }]));
   function award(id, points, component) {
     const golfer = golfers.get(id);
@@ -37,6 +37,14 @@ function scoreLineup(team, rounds, finishes, includeDaily = false) {
     lineup = team.starters[index + 1] ?? lineup;
     if (!Array.isArray(lineup) || new Set(lineup).size !== 4 || lineup.length !== 4 ||
         lineup.some(id => !team.roster.includes(id))) throw new Error('Invalid starting lineup');
+    if (includeDaily) {
+      for (const golfer of golfers.values()) {
+        golfer.rounds.push({
+          strokes:Object.hasOwn(scores, golfer.id) ? scores[golfer.id] : null,
+          started:lineup.includes(golfer.id)
+        });
+      }
+    }
     let quarters = 0;
     for (const id of lineup) {
       started.add(id);

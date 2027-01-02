@@ -88,7 +88,8 @@ export function registerLeagues(app, account) {
         roster:(row.roster ?? []).map(golfer => {
           const earned = byGolfer.get(golfer.id);
           return {...golfer,captain:golfer.id===row.captain,starter:starters.includes(golfer.id),
-            points:earned?.points ?? null,daily:earned?.daily ?? [],bonus:event.finishes ? earned?.finishBonus ?? null : null};
+            points:earned?.points ?? null,daily:earned?.daily ?? [],rounds:earned?.rounds ?? [],
+            bonus:event.finishes ? earned?.finishBonus ?? null : null};
         })};
     });
     return {...summary,teams};

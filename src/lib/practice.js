@@ -85,7 +85,7 @@ export function practiceView(fixture, stored, teamName) {
       roster:roster.map(id => {
         const golfer = earned.get(id);
         return {id,captain:id === captain,starter:lastStarters.includes(id),points:golfer.points,
-          daily:golfer.daily,bonus:finished ? golfer.finishBonus : null};
+          daily:golfer.daily,rounds:golfer.rounds,bonus:finished ? golfer.finishBonus : null};
       }) };
   }) : [];
   const own = leaderboard.find(team => team.id === 0);
