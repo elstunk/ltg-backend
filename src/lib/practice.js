@@ -78,13 +78,15 @@ export function practiceView(fixture, stored, teamName) {
     const team = teams[row.entry_id];
     const { captain, roster, starters } = team;
     const lastStarters = starters[played];
-    const own = row.entry_id === 0;
-    const earned = new Map(scoreTeamGolfers(team,roundScores,finishResults,{includeDaily:own})
+    const earned = new Map(scoreTeamGolfers(team,roundScores,finishResults,{includeDaily:true})
       .golfers.map(golfer => [golfer.id,golfer]));
     return { id:row.entry_id, name:names[row.entry_id], rank:row.rank, total:row.total,
       captainPoints:row.captain_points, daily:row.daily, bonus:row.bonus,
-      roster:roster.map(id => ({id,captain:id === captain,starter:lastStarters.includes(id),points:earned.get(id).points,
-        ...(own ? {daily:earned.get(id).daily,bonus:finished ? earned.get(id).finishBonus : null} : {})})) };
+      roster:roster.map(id => {
+        const golfer = earned.get(id);
+        return {id,captain:id === captain,starter:lastStarters.includes(id),points:golfer.points,
+          daily:golfer.daily,bonus:finished ? golfer.finishBonus : null};
+      }) };
   }) : [];
   const own = leaderboard.find(team => team.id === 0);
   const golferPoints = Object.fromEntries((own?.roster ?? []).map(golfer => [golfer.id,golfer.points]));

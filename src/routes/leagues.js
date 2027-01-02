@@ -82,11 +82,14 @@ export function registerLeagues(app, account) {
       const starters = row.starters[latest] ?? [];
       const score = summary.scoredRounds ? scoreTeamGolfers({
         id:row.id, roster:row.ids, captain:row.captain, starters:row.starters
-      }, event.regulation, event.finishes) : null;
-      const byGolfer = new Map(score?.golfers.map(golfer => [golfer.id,golfer.points]));
+      }, event.regulation, event.finishes, {includeDaily:true}) : null;
+      const byGolfer = new Map(score?.golfers.map(golfer => [golfer.id,golfer]));
       return {id:row.id,name:row.team_name,total:score?.result.total ?? null,
-        roster:(row.roster ?? []).map(golfer => ({...golfer,captain:golfer.id===row.captain,
-          starter:starters.includes(golfer.id),points:byGolfer.get(golfer.id) ?? null}))};
+        roster:(row.roster ?? []).map(golfer => {
+          const earned = byGolfer.get(golfer.id);
+          return {...golfer,captain:golfer.id===row.captain,starter:starters.includes(golfer.id),
+            points:earned?.points ?? null,daily:earned?.daily ?? [],bonus:event.finishes ? earned?.finishBonus ?? null : null};
+        })};
     });
     return {...summary,teams};
   });
