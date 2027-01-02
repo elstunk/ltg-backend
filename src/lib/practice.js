@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { rankField, validate } from './rosters.js';
-import { scoreTeams } from './scoring.js';
+import { scoreTeamGolfers, scoreTeams } from './scoring.js';
 
 const empty = { roster:[], captain:null, starters:{}, played:0 };
 const tiersInOrder = ['A','B','C'];
@@ -65,12 +65,18 @@ export function practiceView(fixture, stored, teamName) {
   }));
   const names = [teamName,...fixture.opponents];
   const roundScores = fixture.rounds.slice(0,played);
+  const golferRounds = Object.fromEntries(golfers.map(({id}) => [
+    id, roundScores.map(scores => scores[id] ?? null)
+  ]));
+  const finishResults = finished ? fixture.finishes : null;
+  const golferPoints = played ? Object.fromEntries(scoreTeamGolfers({id:0,...progress},roundScores,finishResults)
+    .golfers.map(({id,points:earned}) => [id,earned])) : {};
   const lows = roundScores.map(round => Math.min(...Object.values(round)));
   const teams = played ? [
     {id:0,...progress},
     ...fixture.opponents.map((name,index) => sampleEntry(fixture,tiers,name,index,played))
   ] : [];
-  const leaderboard = played ? scoreTeams(teams,roundScores,finished ? fixture.finishes : null).map(row => {
+  const leaderboard = played ? scoreTeams(teams,roundScores,finishResults).map(row => {
     const { captain, roster, starters } = teams[row.entry_id];
     const lastStarters = starters[played];
     return { id:row.entry_id, name:names[row.entry_id], rank:row.rank, total:row.total,
@@ -79,5 +85,5 @@ export function practiceView(fixture, stored, teamName) {
   }) : [];
   return { title:fixture.title, source:fixture.source, golfers, teams:names, roundCount:fixture.rounds.length,
     version:stored?.version ?? 0, played, finished, lows, leaderboard,
-    roster:progress.roster, captain:progress.captain, starters:starters[played] ?? [] };
+    roster:progress.roster, captain:progress.captain, starters:starters[played] ?? [], golferPoints, golferRounds };
 }

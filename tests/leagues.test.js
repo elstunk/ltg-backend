@@ -66,10 +66,15 @@ test('league creation, private invitations, tournament selection and team golfer
       fixture.golfers.filter(p=>tiers[p.id]===tier).slice(0,[2,4,2][index]).map(p=>p.id));
     const picks = {roster:practiceRoster,starters:[0,2,3,6].map(i=>practiceRoster[i]),captain:practiceRoster[0],round:1,version:0};
     const practiceRound = replay+'/round';
+    assert.equal((await request('POST',practiceRound,1,{...picks,captain:null})).statusCode,409);
+    assert.equal((await request('POST',practiceRound,1,{...picks,roster:practiceRoster.slice(0,7)})).statusCode,409);
+    assert.equal((await request('POST',practiceRound,1,{...picks,starters:practiceRoster.slice(0,4)})).statusCode,409);
     const result = await request('POST',practiceRound,1,picks);
     assert.equal(result.statusCode,200);
     assert.equal(result.json().leaderboard.length,12);
     assert.deepEqual(result.json().lows,[65]);
+    assert.equal(Object.values(result.json().golferPoints).reduce((sum,value)=>sum+value,0),
+      result.json().leaderboard.find(row=>row.id===0).total);
     assert.equal(result.json().leaderboard.find(row=>row.id===0).name,'The Pines');
     assert.equal((await request('POST',practiceRound,1,picks)).statusCode,409);
     assert.equal((await request('POST',practiceRound,1,{...picks,round:2,version:1,captain:practiceRoster[1]})).statusCode,409);
