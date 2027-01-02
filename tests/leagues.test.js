@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import Fastify from 'fastify';
 import pg from 'pg';
 import { registerLeagues } from '../src/routes/leagues.js';
+import { registerTeams } from '../src/routes/teams.js';
 import { scoreTeamGolfers, scoreTeams } from '../src/lib/scoring.js';
 import { publish } from '../src/lib/field.js';
 
@@ -36,7 +37,9 @@ test('league creation, private invitations, tournament selection and team golfer
       ('commissioner@example.invalid'),('manager@example.invalid'),('outsider@example.invalid')
       RETURNING id,email`);
     app.decorate('pg', {pool:db});
-    registerLeagues(app, req => users[Number(req.headers['x-test-manager'] ?? -1)]);
+    const account = req => users[Number(req.headers['x-test-manager'] ?? -1)];
+    registerLeagues(app, account);
+    registerTeams(app, account);
     const request = (method,url,manager,payload) => app.inject({method,url,payload,
       headers:manager == null ? {} : {'x-test-manager':String(manager)}});
     const created = await request('POST','/leagues',0,{name:'Pine League',teamName:'Fairway Club'});
@@ -76,6 +79,9 @@ test('league creation, private invitations, tournament selection and team golfer
       await db.query(`INSERT INTO ltg_teams(tournament_id,user_id,roster,starters,captain,version)
         VALUES ($1,$2,$3,$4,$5,1)`, [event,user.id,roster,JSON.stringify(lineup.starters),lineup.captain]);
     const teamPath = path+'/teams/'+joined.json().id;
+    const history = '/team/golfers/league-0/history';
+    assert.equal((await request('GET',history,null)).statusCode,401);
+    assert.deepEqual((await request('GET',history,1)).json().events,[]);
     assert.equal((await request('GET',teamPath,2)).statusCode,404);
     assert.equal((await request('GET',teamPath,0)).json().entries.length,0);
     assert.equal((await request('GET',teamPath,1)).json().entries[0].roster.length,8);
@@ -96,6 +102,16 @@ test('league creation, private invitations, tournament selection and team golfer
     assert.equal(final.points,72.5);
     assert.equal(final.golferResults.find(g=>g.id==='league-0').captainExtra,8.5);
     assert.equal(final.golferResults.find(g=>g.id==='league-8').started,true);
+    const personal = await request('GET',history,1);
+    assert.equal(personal.headers['cache-control'],'private, no-store');
+    assert.deepEqual(personal.json().events,[{
+      eventId:event,name:'League Open',season:2094,segment:1,started:true,captain:true,points:42.5,
+      roundPoints:17.5,finishBonus:25,captainExtra:8.5
+    }]);
+    assert.deepEqual((await request('GET',history,0)).json().events,[]);
+    const withdrawal = (await request('GET','/team/golfers/league-8/history',1)).json().events[0];
+    assert.equal(withdrawal.started,true);
+    assert.equal(withdrawal.points,0);
     const board = (await request('GET',path,0)).json().boards[0];
     assert.deepEqual(board.map(row=>row.manager),[joined.json().id]);
     assert.equal(board[0].total,final.points);

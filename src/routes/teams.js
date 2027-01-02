@@ -1,5 +1,6 @@
 import { availability } from '../lib/season.js';
 import { current, validate } from '../lib/rosters.js';
+import { scoreHistoryGolfers } from '../lib/league-stats.js';
 
 export function registerTeams(app, account) {
   const db = app.pg.pool;
@@ -25,6 +26,28 @@ export function registerTeams(app, account) {
     const team = await find(req,reply);
     if (!team) return reply;
     return { ...current(team, Date.parse(team.checked_at)), ...await availability(db,team) };
+  });
+  app.get('/team/golfers/:playerId/history', async (req, reply) => {
+    const user = await account(req);
+    if (!user) return reply.code(401).send({ error:'Sign in required' });
+    const { playerId } = req.params;
+    reply.header('Cache-Control', 'private, no-store');
+    const { rows } = await db.query(`SELECT t.id,t.name,s.season,s.segment,m.id AS entry_id,
+        m.roster,m.starters,m.captain AS captain_id,r.regulation,r.finishes,
+        COALESCE((SELECT array_agg(w.player_id) FROM ltg_withdrawal_starts w WHERE w.team_id=m.id),'{}') AS withdrawals
+      FROM ltg_teams m JOIN tournaments t ON t.id=m.tournament_id
+      JOIN ltg_fields f ON f.tournament_id=t.id
+      JOIN ltg_results r ON r.tournament_id=t.id
+      LEFT JOIN ltg_schedule s ON s.tournament_id=t.id
+      WHERE m.user_id=$1 AND m.version>0 AND $2=ANY(m.roster) AND r.finishes IS NOT NULL
+      ORDER BY f.starts_at DESC,t.id DESC`, [user.id,playerId]);
+    return { events:rows.map(row => {
+      const { id, name, season, segment } = row;
+      const { golferResults } = scoreHistoryGolfers(row, row.roster);
+      const golfer = golferResults.find(result => result.id === playerId);
+      const { id:golferId, ...contribution } = golfer;
+      return { eventId:id, name, season, segment, ...contribution };
+    }) };
   });
   app.post('/lineup/submit', async (req,reply) => {
     const team = await find(req,reply);

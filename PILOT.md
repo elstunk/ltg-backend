@@ -178,3 +178,9 @@ staging database and run the frontend build against the matching API. Rehearse
 against a disposable field with at least two allowed managers. Tournament
 selection uses the existing published schedule table. The 2027 season remains
 draft and the league feature does not publish it.
+
+The lineup uses `GET /api/team/golfers/:playerId/history` to load the signed-in
+manager's finalized tournament contributions. The route serves private,
+non-cacheable data from the existing roster, withdrawal and scoring records.
+It needs no additional migration. Verify the 320px lineup flow with the
+matching frontend before a staging rollout.
